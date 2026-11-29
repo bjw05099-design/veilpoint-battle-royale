@@ -96,8 +96,8 @@ void AVPTraversalLabHUD::DrawHUD()
     DrawText(TEXT("Stairs left   |   Ramp right   |   Carrier & materials ahead"), Ink,
         35.f * Scale, 62.f * Scale, nullptr, Scale);
     const auto* Movement = Pawn->GetCharacterMovement();
-    const AActor* BaseOwner = Pawn->GetMovementBase() ? Pawn->GetMovementBase()->GetOwner() : nullptr;
-    const auto* Platform = Cast<AVPCargoPlatform>(BaseOwner);
+    const auto* Base = Cast<UPrimitiveComponent>(Pawn->GetMovementBaseObject());
+    const auto* Platform = Base ? Cast<AVPCargoPlatform>(Base->GetOwner()) : nullptr;
     const TCHAR* Contact = Platform ? TEXT("Carrier") : Movement->IsMovingOnGround() ? TEXT("Grounded") : TEXT("Airborne");
     DrawText(FString::Printf(TEXT("%s   |   %.1f m/s   |   %u steps"), Contact,
         Movement->Velocity.Size2D() / 100., Pawn->GetFootstepSequence()), Ink, 35.f * Scale, 86.f * Scale, nullptr, Scale);
@@ -229,7 +229,7 @@ void AVPTraversalLabMode::Tick(float DeltaSeconds)
         const FVector Current = Platform->GetActorLocation();
         RideDistance = FVector::DotProduct(Current - RideAnchor, Axis);
         if (RideDistance < 50.) return;
-        if (Pawn->GetMovementBase() != Platform->Deck.Get()) return FinishDiagnostic(*Desktop, false);
+        if (Pawn->GetMovementBaseObject() != Platform->Deck.Get()) return FinishDiagnostic(*Desktop, false);
         const FVector Relative = Pawn->GetActorLocation() - Current;
         if (RideDistance < 70. || BoardPosition.IsZero()) BoardPosition = Relative;
         RiderDrift = FMath::Max(RiderDrift, FVector::Dist2D(Relative, BoardPosition));

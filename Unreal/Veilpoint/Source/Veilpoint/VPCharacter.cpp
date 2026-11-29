@@ -101,7 +101,7 @@ void AVPCharacter::OnLocomotionUpdated(float DeltaSeconds, FVector OldLocation, 
     const FVector Normal = Movement->CurrentFloor.HitResult.ImpactNormal;
     const double ContactDistance = VPFooting::GroundedTravelCm(Travel.X, Travel.Y, Travel.Z, Normal.X, Normal.Y, Normal.Z);
     LocomotionCadence.Advance(ContactDistance, Movement->IsCrouching(), bSprinting);
-    if (const auto* Base = GetMovementBase(); Base && Base->Mobility == EComponentMobility::Static)
+    if (const auto* Base = Cast<UPrimitiveComponent>(GetMovementBaseObject()); Base && Base->GetMobility() == EComponentMobility::Static)
     {
         const double PlaneRise = VPFooting::GroundedRiseCm(Travel.X, Travel.Y, Travel.Z, Normal.X, Normal.Y, Normal.Z);
         StepView.AddStep(Travel.Size2D(), Travel.Z - PlaneRise);
