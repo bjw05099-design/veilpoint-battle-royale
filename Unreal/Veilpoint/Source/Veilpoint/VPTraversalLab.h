@@ -1,0 +1,62 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/GameModeBase.h"
+#include "VPHUD.h"
+#include "VPPlayerController.h"
+#include "VPTraversalLab.generated.h"
+
+class AVPCharacter;
+class AVPCargoPlatform;
+class AStaticMeshActor;
+class USceneCaptureComponent2D;
+
+UCLASS()
+class VEILPOINT_API AVPTraversalLabController : public AVPPlayerController
+{
+    GENERATED_BODY()
+    virtual void SetupInputComponent() override;
+    void ResetCourse();
+};
+
+UCLASS()
+class VEILPOINT_API AVPTraversalLabHUD : public AVPHUD
+{
+    GENERATED_BODY()
+    virtual void DrawHUD() override;
+};
+
+UCLASS()
+class VEILPOINT_API AVPTraversalLabMode : public AGameModeBase
+{
+    GENERATED_BODY()
+public:
+    AVPTraversalLabMode();
+    virtual void BeginPlay() override;
+    virtual void Tick(float DeltaSeconds) override;
+
+private:
+    enum class EProof : uint8 { Prepare, Stairs, Ramp, Board, Ride, Block, Resume };
+    bool StartRoute(AVPCharacter& Pawn, FName Start, FName End);
+    bool PlacePawn(AVPCharacter& Pawn, const FVector& Floor, const FRotator& Heading) const;
+    void FinishDiagnostic(AVPTraversalLabController& Desktop, bool bPassed);
+
+    UPROPERTY(Transient)
+    TObjectPtr<USceneCaptureComponent2D> DiagnosticCapture;
+    TWeakObjectPtr<AVPCargoPlatform> Carrier;
+    TWeakObjectPtr<AStaticMeshActor> Obstacle;
+    EProof Stage = EProof::Prepare;
+    FVector RouteStart = FVector::ZeroVector;
+    FVector RouteEnd = FVector::ZeroVector;
+    FVector RideAnchor = FVector::ZeroVector;
+    FVector BoardPosition = FVector::ZeroVector;
+    FVector BlockPosition = FVector::ZeroVector;
+    uint32 FirstStep = 0;
+    double StartedAt = 0.;
+    double BlockedAt = -1.;
+    double StairsRise = 0.;
+    double RampRise = 0.;
+    double RideDistance = 0.;
+    double RiderDrift = 0.;
+    double ResumeDistance = 0.;
+};
