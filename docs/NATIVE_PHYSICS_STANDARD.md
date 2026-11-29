@@ -46,6 +46,9 @@ The crouch view settles inside the shorter capsule. The camera sweep starts
 from protected headroom so the visual transition remains below solid ceilings
 even when the attached camera component briefly sits higher. The lab includes
 a 102 cm opening and verifies refused standing under it and recovery on exit.
+On open ground, the render offset compensates for the capsule's immediate
+height change. The cooked lab checks view continuity at both stance changes
+before any camera interpolation has advanced.
 
 At the coastal apron's wet boundary, the fraction of the capsule footprint
 over the slab blends the authored dry and wet grip and speed values. The

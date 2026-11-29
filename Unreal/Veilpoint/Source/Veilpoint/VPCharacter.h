@@ -70,6 +70,8 @@ public:
     virtual void Tick(float DeltaSeconds) override;
     virtual void Jump() override;
     virtual void Landed(const FHitResult& Hit) override;
+    virtual void OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust) override;
+    virtual void OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust) override;
     virtual void CalcCamera(float DeltaSeconds, FMinimalViewInfo& View) override;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
     virtual float TakeDamage(float DamageAmount, struct FDamageEvent const& DamageEvent,

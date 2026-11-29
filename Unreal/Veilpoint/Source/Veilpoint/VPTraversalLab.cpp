@@ -231,8 +231,26 @@ void AVPTraversalLabMode::Tick(float DeltaSeconds)
             return FinishDiagnostic(*Desktop, false);
         if (!DiagnosticCapture || !Carrier.IsValid() || !StartRoute(*Pawn, TEXT("LabStairStart"), TEXT("LabStairEnd")))
             return FinishDiagnostic(*Desktop, false);
+        Stage = EProof::Stance;
+        break;
+    case EProof::Stance:
+    {
+        auto* Movement = Pawn->GetCharacterMovement();
+        if (!Movement->IsMovingOnGround()) break;
+        FMinimalViewInfo StandingView, CrouchedView, RestoredView;
+        Pawn->CalcCamera(0.f, StandingView);
+        Movement->Crouch();
+        if (!Movement->IsCrouching()) return FinishDiagnostic(*Desktop, false);
+        Pawn->CalcCamera(0.f, CrouchedView);
+        CrouchEntryPopCm = FMath::Abs(CrouchedView.Location.Z - StandingView.Location.Z);
+        Movement->UnCrouch();
+        if (Movement->IsCrouching()) return FinishDiagnostic(*Desktop, false);
+        Pawn->CalcCamera(0.f, RestoredView);
+        CrouchExitPopCm = FMath::Abs(RestoredView.Location.Z - CrouchedView.Location.Z);
+        if (CrouchEntryPopCm > 4. || CrouchExitPopCm > 4.) return FinishDiagnostic(*Desktop, false);
         Stage = EProof::Stairs;
         break;
+    }
     case EProof::Stairs:
     case EProof::Ramp:
     {
@@ -479,6 +497,8 @@ void AVPTraversalLabMode::FinishDiagnostic(AVPTraversalLabController& Desktop, b
     Report->SetNumberField(TEXT("rampRiseCm"), RampRise);
     Report->SetNumberField(TEXT("jumpApexCm"), JumpApexCm);
     Report->SetNumberField(TEXT("landingDipCm"), LandingDipCm);
+    Report->SetNumberField(TEXT("crouchEntryPopCm"), CrouchEntryPopCm);
+    Report->SetNumberField(TEXT("crouchExitPopCm"), CrouchExitPopCm);
     Report->SetNumberField(TEXT("baseTravelCm"), RideDistance);
     Report->SetNumberField(TEXT("riderDriftCm"), RiderDrift);
     Report->SetNumberField(TEXT("resumedAfterBlockCm"), ResumeDistance);

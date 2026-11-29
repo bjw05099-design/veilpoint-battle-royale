@@ -412,6 +412,21 @@ void AVPCharacter::Jump()
     if (IsAlive() && !IsDesktopInputBlocked() && !GetCharacterMovement()->IsCrouching()) Super::Jump();
 }
 
+void AVPCharacter::OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust)
+{
+    Super::OnStartCrouch(HalfHeightAdjust, ScaledHalfHeightAdjust);
+    // Offset the capsule's immediate shift. The view still sweeps for a ceiling on this frame.
+    if (IsLocallyControlled() && !bClientUpdating && GetCharacterMovement()->bCrouchMaintainsBaseLocation)
+        StanceView.OffsetCm += ScaledHalfHeightAdjust;
+}
+
+void AVPCharacter::OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust)
+{
+    Super::OnEndCrouch(HalfHeightAdjust, ScaledHalfHeightAdjust);
+    if (IsLocallyControlled() && !bClientUpdating && GetCharacterMovement()->bCrouchMaintainsBaseLocation)
+        StanceView.OffsetCm -= ScaledHalfHeightAdjust;
+}
+
 float AVPCharacter::TakeDamage(float Incoming, FDamageEvent const& Event, AController* EventInstigator, AActor* Causer)
 {
     if (!HasAuthority() || !IsAlive()) return 0.f;
