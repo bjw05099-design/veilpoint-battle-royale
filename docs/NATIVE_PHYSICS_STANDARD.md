@@ -62,7 +62,9 @@ Walk up the seven steps on the left or take the ramp on the right to reach the
 same 112 cm elevation. Step onto the horizontal carrier at either dock. The
 carrier accelerates and brakes at the ends, holds for boarding and stops when
 its collision sweep is blocked. The two pads at the far end let you push 12 kg
-and 38 kg props over different physical materials. F6 resets the entire course.
+and 38 kg props over different physical materials. Look at a nearby crate and
+press F to compare two seconds of measured travel and peak speed under the same
+in-game push. F6 resets the entire course.
 
 The cooked lab check walks both lane routes, verifies based movement over
 225 cm of carrier travel, holds the carrier at a temporary obstruction and

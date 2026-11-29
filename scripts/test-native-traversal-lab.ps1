@@ -32,7 +32,10 @@ $report=Get-Content -LiteralPath (Join-Path $captures 'visual-smoke.json') -Raw 
 if ($report.schema -ne 'veilpoint-traversal-lab-v1' -or $report.passed -ne $true -or $report.movingProps -ne 4 -or
     [Math]::Abs($report.stairsRiseCm - 112) -gt 5 -or [Math]::Abs($report.rampRiseCm - 112) -gt 5 -or
     $report.baseTravelCm -lt 225 -or $report.riderDriftCm -gt 8 -or $report.resumedAfterBlockCm -lt 105 -or
-    $report.peakCameraStepCm -lt 2 -or $report.peakCameraStepCm -gt 8.01 -or $report.metricPavingVerified -ne $true) {
+    $report.peakCameraStepCm -lt 2 -or $report.peakCameraStepCm -gt 8.01 -or $report.metricPavingVerified -ne $true -or
+    $report.practiceTrials -ne 3 -or $report.practiceLightSmoothTravelCm -le 32 -or
+    $report.practiceLightCoarseTravelCm -ge .55 * $report.practiceLightSmoothTravelCm -or
+    $report.practiceLightPeakCmPerSec -le 2. * $report.practiceHeavyPeakCmPerSec) {
     throw 'Packaged traversal did not verify the terrain courses, movement base or carrier obstruction.'
 }
 foreach ($name in @('traversal-lab','lab-paving-detail')) {

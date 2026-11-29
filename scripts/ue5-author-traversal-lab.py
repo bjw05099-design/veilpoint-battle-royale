@@ -122,11 +122,13 @@ def author_traversal_lab(configure_daylight, verify_saved_daylight, verify_colli
         block(f"Lab_PracticePad_{y}", (1350., y, 11.), (1160., 440., 22.), finish, surface=surface)
         block(f"Lab_PracticeStop_{y}", (1930., y, 73.), (24., 440., 130.), "edge")
         for i, mass in enumerate((12., 38.)):
-            prop = block(f"Lab_Props_{y}_{i}", (970. + 240. * i, y, 54.), (66., 56., 60.),
+            prop = block(f"Lab_Props_{y}_{i}", (970. + 270. * i, y, 54.), (66., 56., 60.),
                          "edge" if i else "wall", actor_class=prop_class)
             prop.set_editor_property("mass_kg", mass)
             prop.set_editor_property("surface_material", surface)
             prop.set_editor_property("use_continuous_collision", True)
+            kind = ("LabLight" if i == 0 else "LabHeavy") + ("Smooth" if y < 0. else "Coarse")
+            prop.set_editor_property("tags", [kind])
 
     for title, x, y, height in (("STAIRS", -565., stairs_y, 214.), ("RAMP", -665., ramp_y, 214.),
                                 ("CARRIER", -165., 0., 270.), ("SMOOTH", 820., -1050., 206.),

@@ -8,6 +8,7 @@
 
 class AVPCharacter;
 class AVPCargoPlatform;
+class AVPPhysicsProp;
 class AStaticMeshActor;
 class USceneCaptureComponent2D;
 
@@ -15,8 +16,25 @@ UCLASS()
 class VEILPOINT_API AVPTraversalLabController : public AVPPlayerController
 {
     GENERATED_BODY()
+public:
+    virtual void Tick(float DeltaSeconds) override;
+    bool PushPracticeProp();
+    FString DescribePracticeProp() const;
+    double GetPracticeTravelCm() const { return PracticeTravelCm; }
+    double GetPracticeMassKg() const { return PracticeMassKg; }
+    double GetPracticePeakSpeed() const { return PracticePeakSpeed; }
+    bool IsPracticeRunning() const { return PracticeUntil >= 0.; }
+
+private:
     virtual void SetupInputComponent() override;
     void ResetCourse();
+    void OnPracticePush() { PushPracticeProp(); }
+    TWeakObjectPtr<AVPPhysicsProp> PracticeProp;
+    FVector PracticeStart = FVector::ZeroVector;
+    double PracticeUntil = -1.;
+    double PracticeTravelCm = 0.;
+    double PracticeMassKg = 0.;
+    double PracticePeakSpeed = 0.;
 };
 
 UCLASS()
@@ -36,7 +54,7 @@ public:
     virtual void Tick(float DeltaSeconds) override;
 
 private:
-    enum class EProof : uint8 { Prepare, Stairs, Ramp, Board, Ride, Block, Resume };
+    enum class EProof : uint8 { Prepare, Stairs, Ramp, Board, Ride, Block, Resume, Practice };
     bool StartRoute(AVPCharacter& Pawn, FName Start, FName End);
     bool PlacePawn(AVPCharacter& Pawn, const FVector& Floor, const FRotator& Heading) const;
     void FinishDiagnostic(AVPTraversalLabController& Desktop, bool bPassed);
@@ -60,4 +78,8 @@ private:
     double RideDistance = 0.;
     double RiderDrift = 0.;
     double ResumeDistance = 0.;
+    int32 PracticeIndex = 0;
+    bool bPracticeStarted = false;
+    double PracticeTravel[3] = {};
+    double PracticeSpeed[3] = {};
 };

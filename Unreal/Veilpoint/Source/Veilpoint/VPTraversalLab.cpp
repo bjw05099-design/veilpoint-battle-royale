@@ -26,6 +26,51 @@ void AVPTraversalLabController::SetupInputComponent()
 {
     Super::SetupInputComponent();
     InputComponent->BindKey(EKeys::F6, IE_Pressed, this, &AVPTraversalLabController::ResetCourse);
+    InputComponent->BindKey(EKeys::F, IE_Pressed, this, &AVPTraversalLabController::OnPracticePush);
+}
+
+bool AVPTraversalLabController::PushPracticeProp()
+{
+    const auto* Pawn = Cast<AVPCharacter>(GetPawn());
+    if (!Pawn || !Pawn->IsAlive() || !Pawn->BodyCamera || GetNetMode() != NM_Standalone
+        || IsDesktopMenuOpen() || IsPracticeRunning()) return false;
+    const FVector Eye = Pawn->BodyCamera->GetComponentLocation();
+    const FVector Forward = GetControlRotation().Vector();
+    const FVector Along = Forward.GetSafeNormal2D();
+    const FCollisionQueryParams Query(SCENE_QUERY_STAT(VPLabPropPush), false, Pawn);
+    FHitResult Hit;
+    if (Along.IsNearlyZero() || !GetWorld()->LineTraceSingleByChannel(Hit, Eye, Eye + Forward * 225., ECC_Visibility, Query))
+        return false;
+    auto* Prop = Cast<AVPPhysicsProp>(Hit.GetActor());
+    if (!Prop || Hit.GetComponent() != Prop->Body.Get() || !Prop->Body->IsSimulatingPhysics()) return false;
+    PracticeProp = Prop;
+    PracticeStart = Prop->GetActorLocation();
+    PracticeUntil = GetWorld()->GetTimeSeconds() + 2.;
+    PracticeMassKg = Prop->Body->GetMass();
+    PracticeTravelCm = PracticePeakSpeed = 0.;
+    Prop->Body->AddImpulse(Along * 1400.);
+    return true;
+}
+
+void AVPTraversalLabController::Tick(float DeltaSeconds)
+{
+    Super::Tick(DeltaSeconds);
+    if (!IsPracticeRunning()) return;
+    if (const auto* Prop = PracticeProp.Get())
+    {
+        PracticeTravelCm = FVector::Dist2D(PracticeStart, Prop->GetActorLocation());
+        PracticePeakSpeed = FMath::Max(PracticePeakSpeed, Prop->Body->GetPhysicsLinearVelocity().Size2D());
+        if (GetWorld()->GetTimeSeconds() < PracticeUntil) return;
+    }
+    PracticeUntil = -1.;
+    PracticeProp.Reset();
+}
+
+FString AVPTraversalLabController::DescribePracticeProp() const
+{
+    if (PracticeMassKg <= 0.) return TEXT("Aim at a crate and press F to measure its slide");
+    return FString::Printf(TEXT("%s   %.0f kg   |   %.0f cm travel   |   %.0f cm/s peak"),
+        IsPracticeRunning() ? TEXT("Measuring") : TEXT("Result"), PracticeMassKg, PracticeTravelCm, PracticePeakSpeed);
 }
 
 void AVPTraversalLabController::ResetCourse()
@@ -46,7 +91,7 @@ void AVPTraversalLabHUD::DrawHUD()
     }
     const float Scale = FMath::Clamp(Canvas->ClipX / 1280.f, .72f, 1.35f);
     const FLinearColor Ink(.85f, .93f, .93f);
-    DrawRect(FLinearColor(.018f, .029f, .042f, .92f), 20.f * Scale, 20.f * Scale, 455.f * Scale, 119.f * Scale);
+    DrawRect(FLinearColor(.018f, .029f, .042f, .92f), 20.f * Scale, 20.f * Scale, 455.f * Scale, 142.f * Scale);
     DrawText(TEXT("TRAVERSAL LAB"), FLinearColor(.93f, .72f, .28f), 35.f * Scale, 31.f * Scale, nullptr, 1.3f * Scale);
     DrawText(TEXT("Stairs left   |   Ramp right   |   Carrier & materials ahead"), Ink,
         35.f * Scale, 62.f * Scale, nullptr, Scale);
@@ -56,7 +101,8 @@ void AVPTraversalLabHUD::DrawHUD()
     const TCHAR* Contact = Platform ? TEXT("Carrier") : Movement->IsMovingOnGround() ? TEXT("Grounded") : TEXT("Airborne");
     DrawText(FString::Printf(TEXT("%s   |   %.1f m/s   |   %u steps"), Contact,
         Movement->Velocity.Size2D() / 100., Pawn->GetFootstepSequence()), Ink, 35.f * Scale, 86.f * Scale, nullptr, Scale);
-    DrawText(TEXT("F6  Reset course    ESC  Menu"), Ink, 35.f * Scale, 109.f * Scale, nullptr, .9f * Scale);
+    DrawText(Desktop->DescribePracticeProp(), Ink, 35.f * Scale, 109.f * Scale, nullptr, .94f * Scale);
+    DrawText(TEXT("F6  Reset course    ESC  Menu"), Ink, 35.f * Scale, 133.f * Scale, nullptr, .9f * Scale);
 }
 
 AVPTraversalLabMode::AVPTraversalLabMode()
@@ -225,7 +271,42 @@ void AVPTraversalLabMode::Tick(float DeltaSeconds)
         const auto* Platform = Carrier.Get();
         if (!Platform) return FinishDiagnostic(*Desktop, false);
         ResumeDistance = FVector::DotProduct(Platform->GetActorLocation() - BlockPosition, Platform->GetTravelAxis());
-        if (ResumeDistance >= 105. && !Platform->IsTravelBlocked()) FinishDiagnostic(*Desktop, true);
+        if (ResumeDistance >= 105. && !Platform->IsTravelBlocked()) Stage = EProof::Practice;
+        break;
+    }
+    case EProof::Practice:
+    {
+        const FName Tags[] = {TEXT("LabLightSmooth"), TEXT("LabHeavySmooth"), TEXT("LabLightCoarse")};
+        if (PracticeIndex == int32(UE_ARRAY_COUNT(Tags)))
+        {
+            const bool bMassDifference = PracticeSpeed[0] > 75. && PracticeSpeed[1] > 16.
+                && PracticeSpeed[0] > 2. * PracticeSpeed[1];
+            const bool bGripDifference = PracticeTravel[0] > 32. && PracticeTravel[2] < .55 * PracticeTravel[0];
+            return FinishDiagnostic(*Desktop, bMassDifference && bGripDifference);
+        }
+        if (!bPracticeStarted)
+        {
+            AVPPhysicsProp* Prop = nullptr;
+            for (TActorIterator<AVPPhysicsProp> It(GetWorld()); It; ++It)
+                if (It->ActorHasTag(Tags[PracticeIndex])) { Prop = *It; break; }
+            if (!Prop) return FinishDiagnostic(*Desktop, false);
+            const FVector Target = Prop->GetActorLocation();
+            // Approach from the side of the pad so previously moved crates cannot occlude the test.
+            const FVector SideFloor(Target.X, Target.Y + (Target.Y > 0. ? -145. : 145.), 22.);
+            if (!PlacePawn(*Pawn, SideFloor, (Target - SideFloor).GetSafeNormal2D().Rotation()))
+                return FinishDiagnostic(*Desktop, false);
+            Desktop->SetControlRotation((Target - Pawn->BodyCamera->GetComponentLocation()).Rotation());
+            if (!Desktop->PushPracticeProp()) return FinishDiagnostic(*Desktop, false);
+            const double ExpectedMass = PracticeIndex == 1 ? 38. : 12.;
+            if (!FMath::IsNearlyEqual(Desktop->GetPracticeMassKg(), ExpectedMass, .05)) return FinishDiagnostic(*Desktop, false);
+            bPracticeStarted = true;
+            return;
+        }
+        if (Desktop->IsPracticeRunning()) return;
+        PracticeTravel[PracticeIndex] = Desktop->GetPracticeTravelCm();
+        PracticeSpeed[PracticeIndex] = Desktop->GetPracticePeakSpeed();
+        ++PracticeIndex;
+        bPracticeStarted = false;
         break;
     }
     }
@@ -273,6 +354,11 @@ void AVPTraversalLabMode::FinishDiagnostic(AVPTraversalLabController& Desktop, b
     Report->SetNumberField(TEXT("riderDriftCm"), RiderDrift);
     Report->SetNumberField(TEXT("resumedAfterBlockCm"), ResumeDistance);
     Report->SetNumberField(TEXT("movingProps"), Props);
+    Report->SetNumberField(TEXT("practiceTrials"), PracticeIndex);
+    Report->SetNumberField(TEXT("practiceLightSmoothTravelCm"), PracticeTravel[0]);
+    Report->SetNumberField(TEXT("practiceLightCoarseTravelCm"), PracticeTravel[2]);
+    Report->SetNumberField(TEXT("practiceLightPeakCmPerSec"), PracticeSpeed[0]);
+    Report->SetNumberField(TEXT("practiceHeavyPeakCmPerSec"), PracticeSpeed[1]);
     VPWriteVisualSmokeReport(Report);
     SetActorTickEnabled(false);
     UKismetSystemLibrary::QuitGame(&Desktop, &Desktop, EQuitPreference::Quit, false);
