@@ -61,20 +61,20 @@ void AVPTraversalLabController::SetupInputComponent()
 
 bool AVPTraversalLabController::GoToCourse(FName Tag)
 {
-    auto* Pawn = Cast<AVPCharacter>(GetPawn());
-    if (!Pawn || !Pawn->IsAlive() || GetNetMode() != NM_Standalone || IsDesktopMenuOpen()) return false;
+    auto* LabCharacter = Cast<AVPCharacter>(GetPawn());
+    if (!LabCharacter || !LabCharacter->IsAlive() || GetNetMode() != NM_Standalone || IsDesktopMenuOpen()) return false;
     const auto* Marker = FindCourseMarker(GetWorld(), Tag);
-    return Marker && PlaceAtCoursePoint(*Pawn, Marker->GetActorLocation(), Marker->GetActorRotation(), true);
+    return Marker && PlaceAtCoursePoint(*LabCharacter, Marker->GetActorLocation(), Marker->GetActorRotation(), true);
 }
 
 AVPPhysicsProp* AVPTraversalLabController::FindPracticeProp() const
 {
-    const auto* Pawn = Cast<AVPCharacter>(GetPawn());
-    if (!Pawn || !Pawn->IsAlive() || !Pawn->BodyCamera || GetNetMode() != NM_Standalone
+    const auto* LabCharacter = Cast<AVPCharacter>(GetPawn());
+    if (!LabCharacter || !LabCharacter->IsAlive() || !LabCharacter->BodyCamera || GetNetMode() != NM_Standalone
         || IsDesktopMenuOpen() || IsPracticeRunning()) return nullptr;
-    const FVector Eye = Pawn->BodyCamera->GetComponentLocation();
+    const FVector Eye = LabCharacter->BodyCamera->GetComponentLocation();
     const FVector Forward = GetControlRotation().Vector();
-    const FCollisionQueryParams Query(SCENE_QUERY_STAT(VPLabPropPush), false, Pawn);
+    const FCollisionQueryParams Query(SCENE_QUERY_STAT(VPLabPropPush), false, LabCharacter);
     FHitResult Hit;
     if (!GetWorld()->LineTraceSingleByChannel(Hit, Eye, Eye + Forward * 225., ECC_Visibility, Query)) return nullptr;
     auto* Prop = Cast<AVPPhysicsProp>(Hit.GetActor());
@@ -331,8 +331,8 @@ void AVPTraversalLabMode::Tick(float DeltaSeconds)
     }
     case EProof::Practice:
     {
-        const FName Tags[] = {TEXT("LabLightSmooth"), TEXT("LabHeavySmooth"), TEXT("LabLightCoarse")};
-        if (PracticeIndex == int32(UE_ARRAY_COUNT(Tags)))
+        const FName TrialTags[] = {TEXT("LabLightSmooth"), TEXT("LabHeavySmooth"), TEXT("LabLightCoarse")};
+        if (PracticeIndex == int32(UE_ARRAY_COUNT(TrialTags)))
         {
             const bool bMassDifference = PracticeSpeed[0] > 75. && PracticeSpeed[1] > 16.
                 && PracticeSpeed[0] > 2. * PracticeSpeed[1];
@@ -343,7 +343,7 @@ void AVPTraversalLabMode::Tick(float DeltaSeconds)
         {
             AVPPhysicsProp* Prop = nullptr;
             for (TActorIterator<AVPPhysicsProp> It(GetWorld()); It; ++It)
-                if (It->ActorHasTag(Tags[PracticeIndex])) { Prop = *It; break; }
+                if (It->ActorHasTag(TrialTags[PracticeIndex])) { Prop = *It; break; }
             if (!Prop) return FinishDiagnostic(*Desktop, false);
             const FVector Target = Prop->GetActorLocation();
             // Approach from the side of the pad so previously moved crates cannot occlude the test.
