@@ -97,6 +97,25 @@ def create_prop_finish(output):
     return path
 
 
+def create_paving_finish(output):
+    """Pack subtle aggregate tint and roughness variation for the native slab."""
+    aggregate = field(270113, ((32, .22), (64, .39), (128, .34)))
+    finish = field(400229, ((4, .44), (16, .32), (32, .16)))
+    rows = []
+    for y in range(SIZE):
+        row = bytearray()
+        for x in range(SIZE):
+            i = y * SIZE + x
+            tint = .5 + .56 * aggregate[i] + .18 * finish[i]
+            roughness = .5 + .49 * finish[i] - .12 * aggregate[i]
+            row.extend((round(255 * max(0., min(1., tint))), round(255 * max(0., min(1., roughness))), 0))
+        rows.append(row)
+    output.mkdir(parents=True, exist_ok=True)
+    path = output / "T_VPPavingDetail.png"
+    path.write_bytes(png(rows, 2))
+    return path
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)

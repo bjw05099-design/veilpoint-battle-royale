@@ -177,6 +177,29 @@ int main()
         assert(std::abs(RampCycle(Rate, 1.) - RampExpected) < 1.e-9
             && std::abs(RampCycle(Rate, -1.) - RampExpected) < 1.e-9);
 
+    const auto StairCamera = [](int Rate, double StepCm)
+    {
+        VPFooting::FStepView View;
+        View.AddStep(0., StepCm);
+        View.AddStep(9., 1.);
+        View.AddStep(15., 46.);
+        assert(View.OffsetCm == 0.);
+        View.AddStep(12., StepCm);
+        assert(View.OffsetCm == (StepCm > 0. ? -8. : 8.));
+        for (int Frame = 0; Frame < Rate / 10; ++Frame) View.Advance(1. / Rate);
+        const double AfterStep = View.OffsetCm;
+        for (int Frame = 0; Frame < Rate; ++Frame) View.Advance(1. / Rate);
+        assert(View.OffsetCm == 0.);
+        return AfterStep;
+    };
+    const double AfterStep = StairCamera(60, 16.);
+    assert(AfterStep < -1.5 && AfterStep > -2.5);
+    for (int Rate : {30, 60, 120, 240})
+    {
+        assert(std::abs(StairCamera(Rate, 16.) - AfterStep) < 1.e-8);
+        assert(std::abs(StairCamera(Rate, -16.) + AfterStep) < 1.e-8);
+    }
+
     using VPWeaponView::LandingDip;
     using VPWeaponView::LandingStrength;
     assert(LandingStrength(0.) == 0. && LandingStrength(160.) == 0.);

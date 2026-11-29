@@ -12,6 +12,7 @@ import math
 import os
 import runpy
 import re
+from pathlib import Path
 import unreal
 
 MAP_PACKAGE = "/Game/Maps/CH01_Coast"
@@ -164,6 +165,11 @@ def create_civic_finishes():
     }
     result = {}
     library = unreal.MaterialEditingLibrary
+    generator = runpy.run_path(os.path.join(ROOT, "scripts", "build-aden-ground-detail.py"))
+    saved = Path(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_saved_dir()))
+    paving_source = generator["create_paving_finish"](saved / "Veilpoint" / "PavingFinish")
+    paving = aden_author["import_surface_texture"](paving_source, "/Game/Materials/SurfaceDetails",
+                                                  unreal.TextureCompressionSettings.TC_MASKS)
     for name, (color, roughness, metallic) in specs.items():
         asset_name = "M_CH01_" + name
         asset_path = "/Game/Materials/" + asset_name
@@ -178,17 +184,46 @@ def create_civic_finishes():
         material.set_editor_property("used_with_instanced_static_meshes", True)
         base = library.create_material_expression(material, unreal.MaterialExpressionConstant3Vector)
         base.set_editor_property("constant", unreal.LinearColor(*color, 1.0))
-        library.connect_material_property(base, "", unreal.MaterialProperty.MP_BASE_COLOR)
-        for value, prop in ((roughness, unreal.MaterialProperty.MP_ROUGHNESS),
-                            (metallic, unreal.MaterialProperty.MP_METALLIC)):
-            scalar = library.create_material_expression(material, unreal.MaterialExpressionConstant)
-            scalar.set_editor_property("r", value)
-            library.connect_material_property(scalar, "", prop)
+        metallic_node = library.create_material_expression(material, unreal.MaterialExpressionConstant)
+        metallic_node.set_editor_property("r", metallic)
+        if name == "Paving":
+            base, roughness_node = connect_metric_paving(material, base, paving)
+        else:
+            roughness_node = library.create_material_expression(material, unreal.MaterialExpressionConstant)
+            roughness_node.set_editor_property("r", roughness)
+        outputs = ((base, unreal.MaterialProperty.MP_BASE_COLOR), (roughness_node, unreal.MaterialProperty.MP_ROUGHNESS),
+                   (metallic_node, unreal.MaterialProperty.MP_METALLIC))
+        if not all(library.connect_material_property(node, "", prop) for node, prop in outputs):
+            raise RuntimeError("Could not connect civic material outputs: " + name)
         library.recompile_material(material)
         if not unreal.EditorAssetLibrary.save_loaded_asset(material):
             raise RuntimeError("Civic finish did not save: " + name)
         result[name] = material
     return result
+
+
+def connect_metric_paving(material, tint, paving):
+    graph = unreal.MaterialEditingLibrary
+    def node(kind, **props):
+        result = graph.create_material_expression(material, kind)
+        for key, value in props.items():
+            result.set_editor_property(key, value)
+        return result
+
+    xy = node(unreal.MaterialExpressionComponentMask, r=True, g=True, b=False, a=False)
+    coordinates = node(unreal.MaterialExpressionMultiply, const_b=1. / 160.)
+    sample = node(unreal.MaterialExpressionTextureSampleParameter2D, parameter_name="PavingDetail",
+                  sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_MASKS, texture=paving)
+    grain = node(unreal.MaterialExpressionLinearInterpolate, const_a=.79, const_b=1.21)
+    colour = node(unreal.MaterialExpressionMultiply)
+    roughness = node(unreal.MaterialExpressionLinearInterpolate, const_a=.79, const_b=.98)
+    inputs = ((node(unreal.MaterialExpressionWorldPosition), "", xy, ""), (xy, "", coordinates, "A"),
+              (coordinates, "", sample, ""), (sample, "R", grain, "Alpha"), (grain, "", colour, "A"),
+              (tint, "", colour, "B"), (sample, "G", roughness, "Alpha"))
+    if not all(graph.connect_material_expressions(*entry) for entry in inputs):
+        raise RuntimeError("Could not connect the metric paving detail")
+    graph.layout_material_expressions(material)
+    return colour, roughness
 
 
 def persist_collision_profile(component, solid):
@@ -224,8 +259,13 @@ def verify_saved_finishes(actors, finishes):
         count += 1
     if count != EXPECTED_PUBLIC_PIECES:
         raise RuntimeError("Saved civic material coverage is incomplete")
+    paving = unreal.EditorAssetLibrary.load_asset(finishes["Paving"].get_path_name())
+    paving_detail = unreal.MaterialEditingLibrary.get_material_default_texture_parameter_value(paving, "PavingDetail")
+    if not paving_detail or paving_detail.get_path_name() != "/Game/Materials/SurfaceDetails/T_VPPavingDetail.T_VPPavingDetail":
+        raise RuntimeError("Saved civic paving lost its metric surface texture")
     return {"savedActorsWithMaterials": count, "materials": sorted(expected),
             "instancedStaticMeshUsageVerified": True,
+            "metricPavingSaved": True,
             "photorealArtVerified": False}
 
 
@@ -537,8 +577,8 @@ def author_ch01():
     return MAP_PACKAGE
 
 
-author_ch01()
 aden_author = runpy.run_path(os.path.join(ROOT, "scripts", "ue5-author-aden-ch01.py"))
+author_ch01()
 aden_author["author_aden_ch01"](configure_daylight, verify_saved_daylight)
 aden_author["author_br_development"]()
 lab_author = runpy.run_path(os.path.join(ROOT, "scripts", "ue5-author-traversal-lab.py"))

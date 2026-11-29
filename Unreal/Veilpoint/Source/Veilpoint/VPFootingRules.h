@@ -25,16 +25,41 @@ constexpr double GradeIntentWeight(double GroundSpeed)
     return GroundSpeed < 45. ? 45. - GroundSpeed : 0.;
 }
 
+inline double GroundedRiseCm(double X, double Y, double Z, double NormalX, double NormalY, double NormalZ)
+{
+    if (NormalZ <= .5) return 0.;
+    const double FloorRise = -(NormalX * X + NormalY * Y) / NormalZ;
+    return std::clamp(Z, std::min(0., FloorRise), std::max(0., FloorRise));
+}
+
 inline double GroundedTravelCm(double X, double Y, double Z, double NormalX, double NormalY, double NormalZ)
 {
     const double Horizontal = std::sqrt(X * X + Y * Y);
-    if (Horizontal <= .1 || NormalZ <= .5) return Horizontal;
-
-    // Only count vertical displacement the supporting plane can explain.
-    const double FloorRise = -(NormalX * X + NormalY * Y) / NormalZ;
-    const double Rise = std::clamp(Z, std::min(0., FloorRise), std::max(0., FloorRise));
+    if (Horizontal <= .1) return Horizontal;
+    const double Rise = GroundedRiseCm(X, Y, Z, NormalX, NormalY, NormalZ);
     return std::sqrt(Horizontal * Horizontal + Rise * Rise);
 }
+
+struct FStepView
+{
+    static constexpr double MaxOffsetCm = 8.;
+    double OffsetCm = 0.;
+
+    void AddStep(double HorizontalCm, double ResidualRiseCm)
+    {
+        if (!(HorizontalCm > .1 && HorizontalCm < 100.)) return;
+        const double Height = std::abs(ResidualRiseCm);
+        if (!(Height >= 2.5 && Height <= 40.)) return;
+        OffsetCm = std::clamp(OffsetCm - ResidualRiseCm, -MaxOffsetCm, MaxOffsetCm);
+    }
+
+    void Advance(double Seconds)
+    {
+        if (Seconds <= 0.) return;
+        OffsetCm *= std::exp(-14. * Seconds);
+        if (std::abs(OffsetCm) < .03) OffsetCm = 0.;
+    }
+};
 
 struct FCadence
 {

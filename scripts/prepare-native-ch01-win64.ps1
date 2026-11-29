@@ -141,6 +141,7 @@ if ($proof.format -ne 'veilpoint-ch01-map-authoring-proof-v1' -or
     $proof.mapSha256 -cne $mapSha -or
     $proof.sourceLayoutSha256 -cne $layoutSha -or
     [int]$proof.authoredCivilianActors -ne 11 -or
+    $proof.civicFinishes.metricPavingSaved -ne $true -or
     $proof.authoringMode -ne '/Script/Veilpoint.VPStoryGameMode' -or
     $proof.nativePIEVerified -ne $false -or
     $proof.nativeWin64Packaged -ne $false -or

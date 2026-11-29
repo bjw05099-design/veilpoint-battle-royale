@@ -69,6 +69,7 @@ public:
     virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
     virtual void Tick(float DeltaSeconds) override;
     virtual void Landed(const FHitResult& Hit) override;
+    virtual void CalcCamera(float DeltaSeconds, FMinimalViewInfo& View) override;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
     virtual float TakeDamage(float DamageAmount, struct FDamageEvent const& DamageEvent,
         class AController* EventInstigator, AActor* DamageCauser) override;
@@ -187,6 +188,7 @@ private:
     UFUNCTION()
     void OnLocomotionUpdated(float DeltaSeconds, FVector OldLocation, FVector OldVelocity);
     VPFooting::FCadence LocomotionCadence;
+    VPFooting::FStepView StepView;
     bool bSightHeld = false;
     bool bSightBlockedBySurface = false;
     double LandedAt = -1000.;
