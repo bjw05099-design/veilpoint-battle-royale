@@ -35,6 +35,9 @@ On ramps, count the part of the observed rise that follows the supporting
 floor normal. Flat floor steps and capsule height corrections count only the
 horizontal path. The packaged Aden diagnostic samples both directions and
 vertical corrections using normals read from the actual cooked terrain.
+On playable Aden terrain, each contact blends the soil and stone clips
+according to the angle of the supporting surface. The clips are illustrative
+and the blend follows the same slope rule used by the terrain material.
 The rendered camera eases discrete steps on static support. It follows the
 solved slope directly and limits any step easing to eight centimetres. A short
 clearance sweep protects the view near an overhang. The movement capsule and
@@ -43,6 +46,9 @@ The crouch view settles inside the shorter capsule. The camera sweep starts
 from protected headroom so the visual transition remains below solid ceilings
 even when the attached camera component briefly sits higher. The lab includes
 a 102 cm opening and verifies refused standing under it and recovery on exit.
+On open ground, the render offset compensates for the capsule's immediate
+height change. The cooked lab checks view continuity at both stance changes
+before any camera interpolation has advanced.
 
 At the coastal apron's wet boundary, the fraction of the capsule footprint
 over the slab blends the authored dry and wet grip and speed values. The
@@ -75,6 +81,10 @@ press F to compare two seconds of measured travel and peak speed under the same
 in-game push. F6 resets the entire course.
 F1 through F4 put the player at the stairs, ramp, boarding dock or crate pad.
 The centre marker highlights a nearby unobstructed crate when F can push it.
+Space jumps from a standing position. On landing, the first-person view dips
+briefly in proportion to the impact speed. The cooked lab measures jump
+height, verifies that airborne travel adds no steps and checks that the view
+returns to its resting height.
 
 The cooked lab check walks both lane routes, verifies based movement over
 225 cm of carrier travel, holds the carrier at a temporary obstruction and

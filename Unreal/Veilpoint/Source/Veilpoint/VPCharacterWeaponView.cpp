@@ -27,8 +27,10 @@ const FLinearColor Laminate(.30f, .142f, .065f);
 
 void AVPCharacter::BuildWeaponView()
 {
+    FirstPersonRenderAnchor = CreateDefaultSubobject<USceneComponent>(TEXT("FirstPersonRenderAnchor"));
+    FirstPersonRenderAnchor->SetupAttachment(BodyCamera);
     WeaponViewRoot = CreateDefaultSubobject<USceneComponent>(TEXT("FirstPersonWeaponRoot"));
-    WeaponViewRoot->SetupAttachment(BodyCamera);
+    WeaponViewRoot->SetupAttachment(FirstPersonRenderAnchor);
     WeaponViewRoot->SetRelativeLocation(Rest);
 
     static ConstructorHelpers::FObjectFinder<UStaticMesh> Box(TEXT("/Engine/BasicShapes/Cube.Cube"));
@@ -124,7 +126,8 @@ bool AVPCharacter::HasWeaponView() const
 {
     const auto& Active = WeaponModel == EVPWeaponModel::AKM ? AKMView : M4A1View;
     const auto& Inactive = WeaponModel == EVPWeaponModel::AKM ? M4A1View : AKMView;
-    return WeaponViewRoot && WeaponViewRoot->GetAttachParent() == BodyCamera.Get()
+    return FirstPersonRenderAnchor && FirstPersonRenderAnchor->GetAttachParent() == BodyCamera.Get()
+        && WeaponViewRoot && WeaponViewRoot->GetAttachParent() == FirstPersonRenderAnchor.Get()
         && Active.Root && Active.Root->IsVisible() && (!Inactive.Root || !Inactive.Root->IsVisible())
         && Active.Receiver && Active.Receiver->GetStaticMesh()
         && Active.Magazine && Active.Magazine->GetAttachParent() == Active.Root.Get()

@@ -79,6 +79,11 @@ if ($report.terrainRenderSectors -ne 70 -or $report.terrainRenderTriangles -ne 3
     $null -eq $report.terrainMaxCollisionErrorCm -or $report.terrainMaxCollisionErrorCm -gt 1.0) {
     throw 'Aden playable terrain sector edges or continuous ground collision failed.'
 }
+if ($report.adenStoneStepClipsStaged -ne $true -or $null -eq $report.adenMinStoneStepWeight -or
+    $null -eq $report.adenMaxStoneStepWeight -or $report.adenMinStoneStepWeight -gt .10 -or
+    $report.adenMaxStoneStepWeight -lt .25) {
+    throw 'Aden footstep clips or soil and rock contact mix failed.'
+}
 if ($report.propFinishesVerified -ne $true) {
     throw 'Aden map props are missing their painted, exposed metal or weathered material values.'
 }

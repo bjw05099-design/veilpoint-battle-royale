@@ -114,18 +114,27 @@ void AVPCharacter::CalcCamera(float DeltaSeconds, FMinimalViewInfo& View)
     if (!IsLocallyControlled() || !IsAlive() || !BodyCamera) return;
     const auto* Movement = GetCharacterMovement();
     const bool bCrouchPose = Movement->IsCrouching();
-    const double Step = Movement->IsMovingOnGround() ? StepView.OffsetCm * (1. - SightBlend) : 0.;
-    if (!bCrouchPose && FMath::IsNearlyZero(StanceView.OffsetCm + Step, .03)) return;
+    const bool bGrounded = Movement->IsMovingOnGround();
+    const double Landing = bGrounded ? VPWeaponView::LandingDip(GetWorld()->GetTimeSeconds() - LandedAt, LandedStrength) : 0.;
+    const double Step = bGrounded ? StepView.OffsetCm : 0.;
+    const double OffsetCm = StanceView.OffsetCm + (Step - .58 * Landing) * (1. - SightBlend);
+    if (!bCrouchPose && FMath::IsNearlyZero(OffsetCm, .03))
+    {
+        FirstPersonRenderAnchor->SetRelativeLocation(FVector::ZeroVector);
+        return;
+    }
 
     const double SafeZ = GetActorLocation().Z + GetCapsuleComponent()->GetScaledCapsuleHalfHeight() - 8.;
     FVector Anchor = View.Location;
     Anchor.Z = FMath::Min(Anchor.Z, SafeZ);
-    const FVector Destination = View.Location + FVector(0., 0., StanceView.OffsetCm + Step);
+    const FVector Destination = View.Location + FVector(0., 0., OffsetCm);
     FHitResult Hit;
     const FCollisionQueryParams Query(SCENE_QUERY_STAT(VPViewClearance), false, this);
     const bool bHit = GetWorld()->SweepSingleByChannel(Hit, Anchor, Destination,
         FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(4.f), Query);
     View.Location = bHit ? Hit.Location : Destination;
+    // Draw local first-person parts from the same eased position as the camera.
+    FirstPersonRenderAnchor->SetWorldLocation(View.Location);
 }
 
 void AVPCharacter::RecordRoundZonePresence(bool bOutside)
@@ -191,6 +200,8 @@ void AVPCharacter::SetupPlayerInputComponent(UInputComponent* Input)
     Input->BindAction(TEXT("Sprint"), IE_Released, this, &AVPCharacter::EndSprint);
     Input->BindAction(TEXT("Crouch"), IE_Pressed, this, &AVPCharacter::BeginCrouch);
     Input->BindAction(TEXT("Crouch"), IE_Released, this, &AVPCharacter::EndCrouch);
+    Input->BindAction(TEXT("Jump"), IE_Pressed, this, &AVPCharacter::Jump);
+    Input->BindAction(TEXT("Jump"), IE_Released, this, &AVPCharacter::StopJumping);
     // The desktop controller owns the primary click so an open menu cannot
     // also consume ammunition. Other controllers retain the legacy binding.
     if (!Cast<AVPPlayerController>(Controller))
@@ -402,6 +413,25 @@ void AVPCharacter::UpdateSprintFixedStep(float FixedSeconds)
 
 void AVPCharacter::BeginCrouch() { if (IsAlive() && !IsDesktopInputBlocked()) Crouch(); }
 void AVPCharacter::EndCrouch() { if (IsAlive()) UnCrouch(); }
+void AVPCharacter::Jump()
+{
+    if (IsAlive() && !IsDesktopInputBlocked() && !GetCharacterMovement()->IsCrouching()) Super::Jump();
+}
+
+void AVPCharacter::OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust)
+{
+    Super::OnStartCrouch(HalfHeightAdjust, ScaledHalfHeightAdjust);
+    // Offset the capsule's immediate shift. The view still sweeps for a ceiling on this frame.
+    if (IsLocallyControlled() && !bClientUpdating && GetCharacterMovement()->bCrouchMaintainsBaseLocation)
+        StanceView.OffsetCm += ScaledHalfHeightAdjust;
+}
+
+void AVPCharacter::OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust)
+{
+    Super::OnEndCrouch(HalfHeightAdjust, ScaledHalfHeightAdjust);
+    if (IsLocallyControlled() && !bClientUpdating && GetCharacterMovement()->bCrouchMaintainsBaseLocation)
+        StanceView.OffsetCm -= ScaledHalfHeightAdjust;
+}
 
 float AVPCharacter::TakeDamage(float Incoming, FDamageEvent const& Event, AController* EventInstigator, AActor* Causer)
 {

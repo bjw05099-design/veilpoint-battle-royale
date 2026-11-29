@@ -366,10 +366,15 @@ void AVPPlayerController::TickAdenAudio()
     const auto& Floor = Movement->CurrentFloor;
     if (!bNewStep || bDesktopMenuOpen || AdenAtlasPage != 0 || !Movement->IsMovingOnGround()
         || !Floor.IsWalkableFloor() || !Source->IsPlayableGround(Floor.HitResult)) return;
-    USoundBase* Clip = Source->GetStepSound(AdenStepIndex);
+    USoundBase* Soil = Source->GetStepSound(AdenStepIndex);
+    USoundBase* Stone = Source->GetStepSound(AdenStepIndex, true);
     AdenStepIndex = (AdenStepIndex + 1) % 3;
-    if (Clip)
-        UGameplayStatics::PlaySoundAtLocation(this, Clip, Floor.HitResult.ImpactPoint, Movement->IsCrouching() ? .11f : .23f);
+    const float StoneWeight = Stone ? float(Source->GetStoneStepWeight(Floor.HitResult)) : 0.f;
+    const float Volume = Movement->IsCrouching() ? .11f : .23f;
+    if (Soil && StoneWeight < .96f)
+        UGameplayStatics::PlaySoundAtLocation(this, Soil, Floor.HitResult.ImpactPoint, Volume * (1.f - StoneWeight));
+    if (Stone && StoneWeight > .04f)
+        UGameplayStatics::PlaySoundAtLocation(this, Stone, Floor.HitResult.ImpactPoint, Volume * StoneWeight);
 }
 
 void AVPPlayerController::TickStoryFeedback()

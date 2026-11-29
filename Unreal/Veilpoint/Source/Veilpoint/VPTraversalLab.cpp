@@ -151,7 +151,8 @@ void AVPTraversalLabHUD::DrawHUD()
     DrawText(FString::Printf(TEXT("%s   |   %.1f m/s   |   %u steps"), Contact,
         Movement->Velocity.Size2D() / 100., Pawn->GetFootstepSequence()), Ink, 35.f * Scale, 86.f * Scale, nullptr, Scale);
     DrawText(Desktop->DescribePracticeProp(), Ink, 35.f * Scale, 109.f * Scale, nullptr, .94f * Scale);
-    DrawText(TEXT("F6  Reset course    ESC  Menu"), Ink, 35.f * Scale, 133.f * Scale, nullptr, .9f * Scale);
+    DrawText(TEXT("Space Jump   C Crouch   F6 Reset   ESC Menu"), Ink,
+        35.f * Scale, 133.f * Scale, nullptr, .9f * Scale);
     const bool bCanPush = Desktop->CanPushPracticeProp();
     DrawRect(bCanPush ? Accent : FLinearColor(1.f, 1.f, 1.f, .63f), Canvas->ClipX * .5f - 2. * Scale,
         Canvas->ClipY * .5f - 2. * Scale, 4. * Scale, 4. * Scale);
@@ -230,8 +231,30 @@ void AVPTraversalLabMode::Tick(float DeltaSeconds)
             return FinishDiagnostic(*Desktop, false);
         if (!DiagnosticCapture || !Carrier.IsValid() || !StartRoute(*Pawn, TEXT("LabStairStart"), TEXT("LabStairEnd")))
             return FinishDiagnostic(*Desktop, false);
+        Stage = EProof::Stance;
+        break;
+    case EProof::Stance:
+    {
+        auto* Movement = Pawn->GetCharacterMovement();
+        if (!Movement->IsMovingOnGround()) break;
+        FMinimalViewInfo StandingView, CrouchedView, RestoredView;
+        Pawn->CalcCamera(0.f, StandingView);
+        Movement->Crouch();
+        if (!Movement->IsCrouching()) return FinishDiagnostic(*Desktop, false);
+        Pawn->CalcCamera(0.f, CrouchedView);
+        const auto* RenderAnchor = Cast<USceneComponent>(Pawn->GetDefaultSubobjectByName(TEXT("FirstPersonRenderAnchor")));
+        bFirstPersonAnchorVerified = RenderAnchor && RenderAnchor->GetComponentLocation().Equals(CrouchedView.Location, .1);
+        CrouchEntryPopCm = FMath::Abs(CrouchedView.Location.Z - StandingView.Location.Z);
+        Movement->UnCrouch();
+        if (Movement->IsCrouching()) return FinishDiagnostic(*Desktop, false);
+        Pawn->CalcCamera(0.f, RestoredView);
+        CrouchExitPopCm = FMath::Abs(RestoredView.Location.Z - CrouchedView.Location.Z);
+        bFirstPersonAnchorVerified &= RenderAnchor && RenderAnchor->GetComponentLocation().Equals(RestoredView.Location, .1);
+        if (CrouchEntryPopCm > 4. || CrouchExitPopCm > 4. || !bFirstPersonAnchorVerified)
+            return FinishDiagnostic(*Desktop, false);
         Stage = EProof::Stairs;
         break;
+    }
     case EProof::Stairs:
     case EProof::Ramp:
     {
@@ -261,8 +284,33 @@ void AVPTraversalLabMode::Tick(float DeltaSeconds)
         else
         {
             RampRise = Rise;
-            Stage = EProof::Board;
+            Pawn->GetCharacterMovement()->StopMovementImmediately();
+            JumpStartZ = Pawn->GetActorLocation().Z;
+            JumpStepCount = Pawn->GetFootstepSequence();
+            Pawn->Jump();
+            Stage = EProof::Jump;
         }
+        break;
+    }
+    case EProof::Jump:
+    {
+        const auto* Movement = Pawn->GetCharacterMovement();
+        if (Movement->IsFalling())
+        {
+            JumpApexCm = FMath::Max(JumpApexCm, Pawn->GetActorLocation().Z - JumpStartZ);
+            if (Pawn->GetFootstepSequence() != JumpStepCount) return FinishDiagnostic(*Desktop, false);
+            break;
+        }
+        if (JumpApexCm < 1. || !Movement->IsMovingOnGround()) break;
+        if (JumpLandedAt < 0.) JumpLandedAt = Now;
+        FMinimalViewInfo View;
+        Pawn->CalcCamera(0.f, View);
+        const double Dip = Pawn->BodyCamera->GetComponentLocation().Z - View.Location.Z;
+        LandingDipCm = FMath::Max(LandingDipCm, Dip);
+        if (Now < JumpLandedAt + .4) break;
+        if (JumpApexCm < 65. || JumpApexCm > 125. || LandingDipCm < .40 || LandingDipCm > 3.01 || FMath::Abs(Dip) > .05)
+            return FinishDiagnostic(*Desktop, false);
+        Stage = EProof::Board;
         break;
     }
     case EProof::Board:
@@ -451,6 +499,11 @@ void AVPTraversalLabMode::FinishDiagnostic(AVPTraversalLabController& Desktop, b
     Report->SetNumberField(TEXT("peakCameraStepCm"), PeakStairView);
     Report->SetBoolField(TEXT("metricPavingVerified"), bPavingDetail);
     Report->SetNumberField(TEXT("rampRiseCm"), RampRise);
+    Report->SetNumberField(TEXT("jumpApexCm"), JumpApexCm);
+    Report->SetNumberField(TEXT("landingDipCm"), LandingDipCm);
+    Report->SetNumberField(TEXT("crouchEntryPopCm"), CrouchEntryPopCm);
+    Report->SetNumberField(TEXT("crouchExitPopCm"), CrouchExitPopCm);
+    Report->SetBoolField(TEXT("firstPersonAnchorVerified"), bFirstPersonAnchorVerified);
     Report->SetNumberField(TEXT("baseTravelCm"), RideDistance);
     Report->SetNumberField(TEXT("riderDriftCm"), RiderDrift);
     Report->SetNumberField(TEXT("resumedAfterBlockCm"), ResumeDistance);

@@ -68,7 +68,10 @@ public:
     virtual void BeginPlay() override;
     virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
     virtual void Tick(float DeltaSeconds) override;
+    virtual void Jump() override;
     virtual void Landed(const FHitResult& Hit) override;
+    virtual void OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust) override;
+    virtual void OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust) override;
     virtual void CalcCamera(float DeltaSeconds, FMinimalViewInfo& View) override;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
     virtual float TakeDamage(float DamageAmount, struct FDamageEvent const& DamageEvent,
@@ -134,7 +137,7 @@ public:
     bool IsAlive() const { return Health > 0.f && !bEliminated; }
     void RequestInteraction() { TryInteract(); }
     void RequestPrimaryAction() { TryTag(); }
-    void ReleaseDesktopActions() { EndSprint(); EndSight(); }
+    void ReleaseDesktopActions() { EndSprint(); EndSight(); StopJumping(); }
     void RecordRoundZonePresence(bool bOutside);
     const TArray<FVPRoundReviewEvent>& GetRoundReviewEvents() const { return OwnRoundEvents; }
     void ObserveRoundReview(int32 ElapsedMs, bool bSample, bool bComplete, int32 Survivors);
@@ -202,6 +205,8 @@ private:
     VPWeaponView::FMotion WeaponViewMotion;
     VPWeaponView::FTranslationLag WeaponViewTranslationLag;
     TOptional<FRotator> PreviousWeaponViewRotation;
+    UPROPERTY()
+    TObjectPtr<USceneComponent> FirstPersonRenderAnchor;
     UPROPERTY()
     TObjectPtr<USceneComponent> WeaponViewRoot;
     UPROPERTY()

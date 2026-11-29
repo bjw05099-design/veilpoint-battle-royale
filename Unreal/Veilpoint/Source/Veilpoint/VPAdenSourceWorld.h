@@ -23,6 +23,8 @@ struct FVPAdenTerrainCheck
     int32 CollisionHits = 0;
     int32 WestJoinEdges = 0;
     double MaxCollisionError = 0.;
+    double MinStoneStepWeight = 1.;
+    double MaxStoneStepWeight = 0.;
     int32 DetailUvSeams = 0;
     int32 SurfaceUvSeams = 0;
     int32 SoilVertices = 0;
@@ -89,7 +91,8 @@ public:
     void ShowFieldStation(int32 Slot, bool bVisible, const FVector& Point, const FVector& Direction);
     USoundBase* GetWindSound() const;
     USoundBase* GetDossierSound() const;
-    USoundBase* GetStepSound(int32 Index) const;
+    USoundBase* GetStepSound(int32 Index, bool bStone = false) const;
+    double GetStoneStepWeight(const FHitResult& Hit) const;
     const FString& Revision() const { return SourceRevision; }
     FVPAdenRegionalCheck VerifyRegionalTiles() const;
     FVPAdenTerrainCheck VerifyTerrainSectors() const;
@@ -155,6 +158,9 @@ public:
 
     UPROPERTY(EditAnywhere, Category="Aden source")
     TArray<TObjectPtr<USoundBase>> StepSounds;
+
+    UPROPERTY(EditAnywhere, Category="Aden source")
+    TArray<TObjectPtr<USoundBase>> StoneStepSounds;
 
     UPROPERTY(EditAnywhere, Category="Aden source")
     TObjectPtr<USoundBase> DossierSound;
