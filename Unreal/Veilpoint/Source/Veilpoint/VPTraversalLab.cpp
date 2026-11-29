@@ -261,8 +261,33 @@ void AVPTraversalLabMode::Tick(float DeltaSeconds)
         else
         {
             RampRise = Rise;
-            Stage = EProof::Board;
+            Pawn->GetCharacterMovement()->StopMovementImmediately();
+            JumpStartZ = Pawn->GetActorLocation().Z;
+            JumpStepCount = Pawn->GetFootstepSequence();
+            Pawn->Jump();
+            Stage = EProof::Jump;
         }
+        break;
+    }
+    case EProof::Jump:
+    {
+        const auto* Movement = Pawn->GetCharacterMovement();
+        if (Movement->IsFalling())
+        {
+            JumpApexCm = FMath::Max(JumpApexCm, Pawn->GetActorLocation().Z - JumpStartZ);
+            if (Pawn->GetFootstepSequence() != JumpStepCount) return FinishDiagnostic(*Desktop, false);
+            break;
+        }
+        if (JumpApexCm < 1. || !Movement->IsMovingOnGround()) break;
+        if (JumpLandedAt < 0.) JumpLandedAt = Now;
+        FMinimalViewInfo View;
+        Pawn->CalcCamera(0.f, View);
+        const double Dip = Pawn->BodyCamera->GetComponentLocation().Z - View.Location.Z;
+        LandingDipCm = FMath::Max(LandingDipCm, Dip);
+        if (Now < JumpLandedAt + .4) break;
+        if (JumpApexCm < 65. || JumpApexCm > 125. || LandingDipCm < .40 || LandingDipCm > 3.01 || FMath::Abs(Dip) > .05)
+            return FinishDiagnostic(*Desktop, false);
+        Stage = EProof::Board;
         break;
     }
     case EProof::Board:
@@ -451,6 +476,8 @@ void AVPTraversalLabMode::FinishDiagnostic(AVPTraversalLabController& Desktop, b
     Report->SetNumberField(TEXT("peakCameraStepCm"), PeakStairView);
     Report->SetBoolField(TEXT("metricPavingVerified"), bPavingDetail);
     Report->SetNumberField(TEXT("rampRiseCm"), RampRise);
+    Report->SetNumberField(TEXT("jumpApexCm"), JumpApexCm);
+    Report->SetNumberField(TEXT("landingDipCm"), LandingDipCm);
     Report->SetNumberField(TEXT("baseTravelCm"), RideDistance);
     Report->SetNumberField(TEXT("riderDriftCm"), RiderDrift);
     Report->SetNumberField(TEXT("resumedAfterBlockCm"), ResumeDistance);

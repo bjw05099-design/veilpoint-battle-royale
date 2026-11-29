@@ -31,6 +31,7 @@ try {
 $report=Get-Content -LiteralPath (Join-Path $captures 'visual-smoke.json') -Raw | ConvertFrom-Json
 if ($report.schema -ne 'veilpoint-traversal-lab-v1' -or $report.passed -ne $true -or $report.movingProps -ne 4 -or
     [Math]::Abs($report.stairsRiseCm - 112) -gt 5 -or [Math]::Abs($report.rampRiseCm - 112) -gt 5 -or
+    $report.jumpApexCm -lt 65 -or $report.jumpApexCm -gt 125 -or $report.landingDipCm -lt .40 -or $report.landingDipCm -gt 3.01 -or
     $report.baseTravelCm -lt 225 -or $report.riderDriftCm -gt 8 -or $report.resumedAfterBlockCm -lt 105 -or
     $report.peakCameraStepCm -lt 2 -or $report.peakCameraStepCm -gt 8.01 -or $report.metricPavingVerified -ne $true -or
     $report.practiceTrials -ne 3 -or $report.verifiedCourseStarts -ne 4 -or $report.practiceLightSmoothTravelCm -le 32 -or
