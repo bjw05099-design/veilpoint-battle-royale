@@ -22,27 +22,75 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 
+namespace
+{
+const FName CourseStarts[] = {TEXT("LabStairStart"), TEXT("LabRampStart"), TEXT("LabCarrierDock"), TEXT("LabCrateStation")};
+
+const ATargetPoint* FindCourseMarker(UWorld* World, FName Tag)
+{
+    for (TActorIterator<ATargetPoint> Marker(World); Marker; ++Marker)
+        if (Marker->ActorHasTag(Tag)) return *Marker;
+    return nullptr;
+}
+
+bool PlaceAtCoursePoint(AVPCharacter& Pawn, const FVector& Floor, const FRotator& Heading, bool bCheckEncroachment)
+{
+    const FVector Centre = Floor + FVector(0., 0., Pawn.GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 4.);
+    if (!Pawn.TeleportTo(Centre, FRotator(0., Heading.Yaw, 0.), false, !bCheckEncroachment)) return false;
+    auto* Movement = Pawn.GetCharacterMovement();
+    Movement->StopMovementImmediately();
+    Movement->SetMovementMode(MOVE_Falling);
+    Pawn.GetController()->SetControlRotation(Heading);
+    return true;
+}
+}
+
 void AVPTraversalLabController::SetupInputComponent()
 {
     Super::SetupInputComponent();
     InputComponent->BindKey(EKeys::F6, IE_Pressed, this, &AVPTraversalLabController::ResetCourse);
     InputComponent->BindKey(EKeys::F, IE_Pressed, this, &AVPTraversalLabController::OnPracticePush);
+    const FKey Keys[] = {EKeys::F1, EKeys::F2, EKeys::F3, EKeys::F4};
+    for (int32 I = 0; I < int32(UE_ARRAY_COUNT(Keys)); ++I)
+    {
+        FInputKeyBinding Binding(FInputChord(Keys[I]), IE_Pressed);
+        Binding.KeyDelegate.GetDelegateForManualSet().BindWeakLambda(this, [this, Tag = CourseStarts[I]] { GoToCourse(Tag); });
+        InputComponent->KeyBindings.Add(MoveTemp(Binding));
+    }
+}
+
+bool AVPTraversalLabController::GoToCourse(FName Tag)
+{
+    auto* Pawn = Cast<AVPCharacter>(GetPawn());
+    if (!Pawn || !Pawn->IsAlive() || GetNetMode() != NM_Standalone || IsDesktopMenuOpen()) return false;
+    const auto* Marker = FindCourseMarker(GetWorld(), Tag);
+    return Marker && PlaceAtCoursePoint(*Pawn, Marker->GetActorLocation(), Marker->GetActorRotation(), true);
+}
+
+AVPPhysicsProp* AVPTraversalLabController::FindPracticeProp() const
+{
+    const auto* Pawn = Cast<AVPCharacter>(GetPawn());
+    if (!Pawn || !Pawn->IsAlive() || !Pawn->BodyCamera || GetNetMode() != NM_Standalone
+        || IsDesktopMenuOpen() || IsPracticeRunning()) return nullptr;
+    const FVector Eye = Pawn->BodyCamera->GetComponentLocation();
+    const FVector Forward = GetControlRotation().Vector();
+    const FCollisionQueryParams Query(SCENE_QUERY_STAT(VPLabPropPush), false, Pawn);
+    FHitResult Hit;
+    if (!GetWorld()->LineTraceSingleByChannel(Hit, Eye, Eye + Forward * 225., ECC_Visibility, Query)) return nullptr;
+    auto* Prop = Cast<AVPPhysicsProp>(Hit.GetActor());
+    return Prop && Hit.GetComponent() == Prop->Body.Get() && Prop->Body->IsSimulatingPhysics() ? Prop : nullptr;
+}
+
+bool AVPTraversalLabController::CanPushPracticeProp() const
+{
+    return !GetControlRotation().Vector().GetSafeNormal2D().IsNearlyZero() && FindPracticeProp();
 }
 
 bool AVPTraversalLabController::PushPracticeProp()
 {
-    const auto* Pawn = Cast<AVPCharacter>(GetPawn());
-    if (!Pawn || !Pawn->IsAlive() || !Pawn->BodyCamera || GetNetMode() != NM_Standalone
-        || IsDesktopMenuOpen() || IsPracticeRunning()) return false;
-    const FVector Eye = Pawn->BodyCamera->GetComponentLocation();
-    const FVector Forward = GetControlRotation().Vector();
-    const FVector Along = Forward.GetSafeNormal2D();
-    const FCollisionQueryParams Query(SCENE_QUERY_STAT(VPLabPropPush), false, Pawn);
-    FHitResult Hit;
-    if (Along.IsNearlyZero() || !GetWorld()->LineTraceSingleByChannel(Hit, Eye, Eye + Forward * 225., ECC_Visibility, Query))
-        return false;
-    auto* Prop = Cast<AVPPhysicsProp>(Hit.GetActor());
-    if (!Prop || Hit.GetComponent() != Prop->Body.Get() || !Prop->Body->IsSimulatingPhysics()) return false;
+    auto* Prop = FindPracticeProp();
+    const FVector Along = GetControlRotation().Vector().GetSafeNormal2D();
+    if (!Prop || Along.IsNearlyZero()) return false;
     PracticeProp = Prop;
     PracticeStart = Prop->GetActorLocation();
     PracticeUntil = GetWorld()->GetTimeSeconds() + 2.;
@@ -91,9 +139,10 @@ void AVPTraversalLabHUD::DrawHUD()
     }
     const float Scale = FMath::Clamp(Canvas->ClipX / 1280.f, .72f, 1.35f);
     const FLinearColor Ink(.85f, .93f, .93f);
+    const FLinearColor Accent(.93f, .72f, .28f);
     DrawRect(FLinearColor(.018f, .029f, .042f, .92f), 20.f * Scale, 20.f * Scale, 455.f * Scale, 142.f * Scale);
-    DrawText(TEXT("TRAVERSAL LAB"), FLinearColor(.93f, .72f, .28f), 35.f * Scale, 31.f * Scale, nullptr, 1.3f * Scale);
-    DrawText(TEXT("Stairs left   |   Ramp right   |   Carrier & materials ahead"), Ink,
+    DrawText(TEXT("TRAVERSAL LAB"), Accent, 35.f * Scale, 31.f * Scale, nullptr, 1.3f * Scale);
+    DrawText(TEXT("F1 Stairs   F2 Ramp   F3 Carrier   F4 Crates"), Ink,
         35.f * Scale, 62.f * Scale, nullptr, Scale);
     const auto* Movement = Pawn->GetCharacterMovement();
     const auto* Base = Cast<UPrimitiveComponent>(Pawn->GetMovementBaseObject());
@@ -103,6 +152,16 @@ void AVPTraversalLabHUD::DrawHUD()
         Movement->Velocity.Size2D() / 100., Pawn->GetFootstepSequence()), Ink, 35.f * Scale, 86.f * Scale, nullptr, Scale);
     DrawText(Desktop->DescribePracticeProp(), Ink, 35.f * Scale, 109.f * Scale, nullptr, .94f * Scale);
     DrawText(TEXT("F6  Reset course    ESC  Menu"), Ink, 35.f * Scale, 133.f * Scale, nullptr, .9f * Scale);
+    const bool bCanPush = Desktop->CanPushPracticeProp();
+    DrawRect(bCanPush ? Accent : FLinearColor(1.f, 1.f, 1.f, .63f), Canvas->ClipX * .5f - 2. * Scale,
+        Canvas->ClipY * .5f - 2. * Scale, 4. * Scale, 4. * Scale);
+    if (bCanPush)
+    {
+        DrawRect(FLinearColor(.018f, .029f, .042f, .92f), Canvas->ClipX * .5f - 50.f * Scale,
+            Canvas->ClipY * .5f + 13.f * Scale, 100.f * Scale, 30.f * Scale);
+        DrawText(TEXT("F  Push crate"), Accent, Canvas->ClipX * .5f - 42.f * Scale,
+            Canvas->ClipY * .5f + 19.f * Scale, nullptr, .95f * Scale);
+    }
 }
 
 AVPTraversalLabMode::AVPTraversalLabMode()
@@ -128,25 +187,13 @@ void AVPTraversalLabMode::BeginPlay()
 
 bool AVPTraversalLabMode::PlacePawn(AVPCharacter& Pawn, const FVector& Floor, const FRotator& Heading) const
 {
-    const auto* Capsule = Pawn.GetCapsuleComponent();
-    const FVector Centre = Floor + FVector(0., 0., Capsule->GetScaledCapsuleHalfHeight() + 4.);
-    auto* Movement = Pawn.GetCharacterMovement();
-    Movement->StopMovementImmediately();
-    if (!Pawn.TeleportTo(Centre, Heading, false, true)) return false;
-    Movement->SetMovementMode(MOVE_Falling);
-    Pawn.GetController()->SetControlRotation(Heading);
-    return true;
+    return PlaceAtCoursePoint(Pawn, Floor, Heading, false);
 }
 
 bool AVPTraversalLabMode::StartRoute(AVPCharacter& Pawn, FName Start, FName End)
 {
-    const ATargetPoint* First = nullptr;
-    const ATargetPoint* Last = nullptr;
-    for (TActorIterator<ATargetPoint> Marker(GetWorld()); Marker; ++Marker)
-    {
-        if (Marker->ActorHasTag(Start)) First = *Marker;
-        if (Marker->ActorHasTag(End)) Last = *Marker;
-    }
+    const auto* First = FindCourseMarker(GetWorld(), Start);
+    const auto* Last = FindCourseMarker(GetWorld(), End);
     if (!First || !Last) return false;
     RouteStart = First->GetActorLocation();
     RouteEnd = Last->GetActorLocation();
@@ -173,6 +220,14 @@ void AVPTraversalLabMode::Tick(float DeltaSeconds)
         if (!DiagnosticCapture) DiagnosticCapture = VPCreateVisualSmokeCapture(Desktop);
         if (Now < StartedAt + 1.5) return;
         for (TActorIterator<AVPCargoPlatform> It(GetWorld()); It; ++It) Carrier = *It;
+        for (FName Tag : CourseStarts)
+        {
+            const auto* Marker = FindCourseMarker(GetWorld(), Tag);
+            if (Marker && Desktop->GoToCourse(Tag) && FVector::Dist2D(Pawn->GetActorLocation(), Marker->GetActorLocation()) < 1.)
+                ++VerifiedCourseStarts;
+        }
+        if (VerifiedCourseStarts != int32(UE_ARRAY_COUNT(CourseStarts)) || !Desktop->CanPushPracticeProp())
+            return FinishDiagnostic(*Desktop, false);
         if (!DiagnosticCapture || !Carrier.IsValid() || !StartRoute(*Pawn, TEXT("LabStairStart"), TEXT("LabStairEnd")))
             return FinishDiagnostic(*Desktop, false);
         Stage = EProof::Stairs;
@@ -355,6 +410,7 @@ void AVPTraversalLabMode::FinishDiagnostic(AVPTraversalLabController& Desktop, b
     Report->SetNumberField(TEXT("resumedAfterBlockCm"), ResumeDistance);
     Report->SetNumberField(TEXT("movingProps"), Props);
     Report->SetNumberField(TEXT("practiceTrials"), PracticeIndex);
+    Report->SetNumberField(TEXT("verifiedCourseStarts"), VerifiedCourseStarts);
     Report->SetNumberField(TEXT("practiceLightSmoothTravelCm"), PracticeTravel[0]);
     Report->SetNumberField(TEXT("practiceLightCoarseTravelCm"), PracticeTravel[2]);
     Report->SetNumberField(TEXT("practiceLightPeakCmPerSec"), PracticeSpeed[0]);

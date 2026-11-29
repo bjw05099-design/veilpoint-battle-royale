@@ -77,6 +77,7 @@ def author_traversal_lab(configure_daylight, verify_saved_daylight, verify_colli
         return actor
 
     block("Lab_Foundation", (0, 0, -25), (4400, 2920, 50), "slab")
+    block("Lab_ExteriorGrade", (0, 0, -94), (23600, 19600, 80), "wall", solid=False)
     for y in (-1460, 1460):
         block(f"Lab_Side_{y}", (0, y, 125), (4400, 28, 250), "wall")
         block(f"Lab_Side_Cap_{y}", (0, y, 260), (4400, 44, 20), "edge", solid=False)
@@ -84,6 +85,8 @@ def author_traversal_lab(configure_daylight, verify_saved_daylight, verify_colli
         block(f"Lab_End_{x}", (x, 0, 125), (28, 2920, 250), "wall")
     for y in (-365, 365):
         block(f"Lab_LaneStripe_{y}", (-95, y, 1), (2680, 8, 2), "course", solid=False)
+    for y in (-136, 136):
+        block(f"Lab_CarrierTrack_{y}", (496, y, 1), (1200, 12, 2), "edge", solid=False)
     for x in range(-1450, 1551, 300):
         block(f"Lab_CentreTick_{x}", (x, 0, 1), (36, 10, 2), "edge", solid=False)
 
@@ -102,9 +105,13 @@ def author_traversal_lab(configure_daylight, verify_saved_daylight, verify_colli
           heading=unreal.Rotator(pitch=math.degrees(rad)))
     block("Lab_RampLanding", (285., ramp_y, 56.), (410., 380., 112.), "wall")
 
-    for name, x, y, z in (("LabStairStart", -1000, stairs_y, 0), ("LabStairEnd", 340, stairs_y, 112),
-                           ("LabRampStart", -1000, ramp_y, 0), ("LabRampEnd", 340, ramp_y, 112)):
-        marker = spawn(unreal.TargetPoint, (x, y, z), unreal.Rotator(), name)
+    for name, x, y, z, yaw, pitch in (("LabStairStart", -1000, stairs_y, 0, 0, 0),
+                                      ("LabStairEnd", 340, stairs_y, 112, 0, 0),
+                                      ("LabRampStart", -1000, ramp_y, 0, 0, 0),
+                                      ("LabRampEnd", 340, ramp_y, 112, 0, 0),
+                                      ("LabCarrierDock", -197, 0, 120, 0, 0),
+                                      ("LabCrateStation", 970, -905, 22, -90, -39)):
+        marker = spawn(unreal.TargetPoint, (x, y, z), unreal.Rotator(yaw=yaw, pitch=pitch), name)
         marker.set_editor_property("tags", [name])
 
     for step in range(1, 7):

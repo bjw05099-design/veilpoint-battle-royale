@@ -19,6 +19,8 @@ class VEILPOINT_API AVPTraversalLabController : public AVPPlayerController
 public:
     virtual void Tick(float DeltaSeconds) override;
     bool PushPracticeProp();
+    bool GoToCourse(FName Tag);
+    bool CanPushPracticeProp() const;
     FString DescribePracticeProp() const;
     double GetPracticeTravelCm() const { return PracticeTravelCm; }
     double GetPracticeMassKg() const { return PracticeMassKg; }
@@ -28,6 +30,7 @@ public:
 private:
     virtual void SetupInputComponent() override;
     void ResetCourse();
+    AVPPhysicsProp* FindPracticeProp() const;
     void OnPracticePush() { PushPracticeProp(); }
     TWeakObjectPtr<AVPPhysicsProp> PracticeProp;
     FVector PracticeStart = FVector::ZeroVector;
@@ -82,4 +85,5 @@ private:
     bool bPracticeStarted = false;
     double PracticeTravel[3] = {};
     double PracticeSpeed[3] = {};
+    int32 VerifiedCourseStarts = 0;
 };
