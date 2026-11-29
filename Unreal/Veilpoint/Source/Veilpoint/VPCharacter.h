@@ -189,6 +189,7 @@ private:
     void OnLocomotionUpdated(float DeltaSeconds, FVector OldLocation, FVector OldVelocity);
     VPFooting::FCadence LocomotionCadence;
     VPFooting::FStepView StepView;
+    VPFooting::FStanceView StanceView;
     bool bSightHeld = false;
     bool bSightBlockedBySurface = false;
     double LandedAt = -1000.;

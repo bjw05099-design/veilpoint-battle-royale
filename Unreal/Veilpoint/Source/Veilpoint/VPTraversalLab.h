@@ -57,7 +57,7 @@ public:
     virtual void Tick(float DeltaSeconds) override;
 
 private:
-    enum class EProof : uint8 { Prepare, Stairs, Ramp, Board, Ride, Block, Resume, Practice };
+    enum class EProof : uint8 { Prepare, Stairs, Ramp, Board, Ride, Block, Resume, Practice, LowClearance, Stand };
     bool StartRoute(AVPCharacter& Pawn, FName Start, FName End);
     bool PlacePawn(AVPCharacter& Pawn, const FVector& Floor, const FRotator& Heading) const;
     void FinishDiagnostic(AVPTraversalLabController& Desktop, bool bPassed);
@@ -86,4 +86,7 @@ private:
     double PracticeTravel[3] = {};
     double PracticeSpeed[3] = {};
     int32 VerifiedCourseStarts = 0;
+    double ClearAttemptAt = -1.;
+    double CrouchCameraZ = 0.;
+    bool bStandBlockedUnderRoof = false;
 };

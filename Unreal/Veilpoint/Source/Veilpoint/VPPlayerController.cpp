@@ -94,6 +94,17 @@ void AVPPlayerController::TickVisualSmoke()
     if (FPlatformTime::Seconds() < NextVisualSmokeAt) return;
     if (VisualSmokeStep == 4)
     {
+        if (!bWindowCapture && VisualSmokeCapture)
+        {
+            const FTransform SavedCamera = VisualSmokeCapture->GetRelativeTransform();
+            VisualSmokeCapture->bCaptureEveryFrame = false;
+            VisualSmokeCapture->SetWorldLocationAndRotation(FVector(4340., -4000., 240.), FRotator(-60., 180., 0.));
+            VisualSmokeCapture->CaptureScene();
+            const auto Surface = VPReadVisualSmokeFrame(this, VisualSmokeCapture, TEXT("wet-apron"));
+            if (Surface) VisualSmokeReport->SetObjectField(TEXT("wet-apron"), Surface);
+            VisualSmokeCapture->SetRelativeTransform(SavedCamera);
+            VisualSmokeCapture->bCaptureEveryFrame = true;
+        }
         PhysicsSmoke.Start(GetWorld());
         VPBeginGameplaySmoke(this,VisualSmokeReport.ToSharedRef());
         VisualSmokeStep=5;

@@ -120,6 +120,13 @@ def author_traversal_lab(configure_daylight, verify_saved_daylight, verify_colli
               (45., 240., height), "wall")
     block("Lab_WestDock", (-154., 0., 60.), (62., 240., 120.), "wall")
     block("Lab_EastDock", (1315., 0., 60.), (390., 240., 120.), "wall")
+    block("Lab_LowClearanceRoof", (1680., -310., 116.), (280., 245., 28.), "edge")
+    for y in (-447., -173.):
+        block(f"Lab_LowClearancePier_{y}", (1680., y, 66.), (280., 32., 132.), "wall")
+    clearance_start = spawn(unreal.TargetPoint, (1360., -310., 0.), unreal.Rotator(), "LabLowClearanceStart")
+    clearance_start.set_editor_property("tags", ["LabLowClearanceStart"])
+    clearance_end = spawn(unreal.TargetPoint, (1990., -310., 0.), unreal.Rotator(), "LabLowClearanceEnd")
+    clearance_end.set_editor_property("tags", ["LabLowClearanceEnd"])
     platform = block("Lab_Carrier", (0., 0., 100.), (230., 240., 40.), "course", actor_class=carrier_class)
     platform.set_editor_property("travel_cm", 990.)
     platform.set_editor_property("cruise_speed_cm_per_second", 180.)

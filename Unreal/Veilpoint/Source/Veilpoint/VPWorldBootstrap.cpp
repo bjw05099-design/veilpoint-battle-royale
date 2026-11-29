@@ -7,6 +7,8 @@
 #include "UObject/ConstructorHelpers.h"
 #include "Engine/World.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshActor.h"
+#include "EngineUtils.h"
 #include "Math/RandomStream.h"
 #include "Materials/MaterialInterface.h"
 
@@ -662,9 +664,16 @@ void AVPWorldBootstrap::BeginPlay()
     AddBlock(Buildings,FVector(14300.f,-13700.f,130.f),FVector(9.f,5.f,2.6f));
     AddBlock(Buildings,FVector(14300.f,-10300.f,130.f),FVector(9.f,5.f,2.6f));
     AddBlock(Buildings,FVector(13200.f,-15400.f,600.f),FVector(5.f,5.f,12.f));
-    // The water surface is visual. Feet contact the authored ground below it.
-    AddBlock(Vegetation, FVector(VPFooting::ApronX, VPFooting::ApronY, 1.),
-        FVector(VPFooting::HalfWidth / 50., VPFooting::HalfLength / 50., .02));
+    bool bSavedApron = false;
+    if (IsA(AVPStoryWorldBootstrap::StaticClass()))
+    {
+        for (TActorIterator<AStaticMeshActor> Item(GetWorld()); Item; ++Item)
+            if (Item->ActorHasTag(TEXT("VP_WetApronVisual"))) { bSavedApron = true; break; }
+    }
+    // Prefer the editor-authored finish when present; older maps keep their overlay.
+    if (!bSavedApron)
+        AddBlock(Vegetation, FVector(VPFooting::ApronX, VPFooting::ApronY, 1.),
+            FVector(VPFooting::HalfWidth / 50., VPFooting::HalfLength / 50., .02));
     // Stable seed and loop order keep instance transforms identical on all
     // machines without transmitting 250 per-instance transforms every tick.
     FRandomStream Random(19771);

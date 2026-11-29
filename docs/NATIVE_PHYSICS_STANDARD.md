@@ -39,10 +39,18 @@ The rendered camera eases discrete steps on static support. It follows the
 solved slope directly and limits any step easing to eight centimetres. A short
 clearance sweep protects the view near an overhang. The movement capsule and
 camera component retain their original collision and interaction coordinates.
+The crouch view settles inside the shorter capsule. The camera sweep starts
+from protected headroom so the visual transition remains below solid ceilings
+even when the attached camera component briefly sits higher. The lab includes
+a 102 cm opening and verifies refused standing under it and recovery on exit.
 
 At the coastal apron's wet boundary, the fraction of the capsule footprint
 over the slab blends the authored dry and wet grip and speed values. The
 diagnostic samples the center, edge, dry side and airborne state.
+The Coast level renders an opaque damp finish over that same apron footprint.
+It blends into the surrounding paving at the edge and shares its fine-grain
+texture. The diagnostic verifies the render surface has no collision and runs
+Unreal's braking solver at an equal starting speed over both conditions.
 
 `VPPhysicsProp` is a reusable Chaos rigid body for level props with a static
 mesh and simple collision. Set its authored mass and physical material in

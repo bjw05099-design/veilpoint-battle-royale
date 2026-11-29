@@ -200,6 +200,24 @@ int main()
         assert(std::abs(StairCamera(Rate, -16.) + AfterStep) < 1.e-8);
     }
 
+    const auto CrouchEye = [](int Rate)
+    {
+        VPFooting::FStanceView View;
+        const double Low = View.RestOffset(53., 42., true);
+        assert(Low == -19. && View.RestOffset(53., 88., false) == 0.);
+        assert(View.RestOffset(25., 42., true) == 0.);
+        for (int Frame = 0; Frame < Rate / 10; ++Frame) View.Advance(Low, 1. / Rate);
+        const double Transition = View.OffsetCm;
+        for (int Frame = 0; Frame < Rate; ++Frame) View.Advance(Low, 1. / Rate);
+        assert(View.OffsetCm == Low);
+        for (int Frame = 0; Frame < Rate; ++Frame) View.Advance(0., 1. / Rate);
+        assert(View.OffsetCm == 0.);
+        return Transition;
+    };
+    const double EyeAfterCrouch = CrouchEye(60);
+    assert(EyeAfterCrouch < -14. && EyeAfterCrouch > -17.);
+    for (int Rate : {30, 120, 240}) assert(std::abs(CrouchEye(Rate) - EyeAfterCrouch) < 1.e-8);
+
     using VPWeaponView::LandingDip;
     using VPWeaponView::LandingStrength;
     assert(LandingStrength(0.) == 0. && LandingStrength(160.) == 0.);

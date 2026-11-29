@@ -34,6 +34,7 @@ if ($proof.schema -ne 'veilpoint-native-visual-smoke-v1' -or
     $proof.lastBroadcastGameplayPassed -ne $true -or $proof.lastBroadcastReadbackSucceeded -ne $true -or
     $proof.wetApronGroundContactVerified -ne $true -or
     $proof.wetApronBrakingVerified -ne $true -or
+    $proof.wetApronFinishVerified -ne $true -or
     $proof.physicsPropsVerified -ne $true -or
     $proof.physicsPropMassBalanceVerified -ne $true -or $proof.physicsPropDampingVerified -ne $true -or
     $proof.nativeGameplayDiagnosticPassed -ne $true -or $proof.manualMissionSaveVerified -ne $true -or
@@ -46,7 +47,12 @@ if ($proof.schema -ne 'veilpoint-native-visual-smoke-v1' -or
     ($proof.world.upperCentreWhiteFraction -gt 0.95 -and $proof.world.lowerCentreWhiteFraction -gt 0.95)) {
     throw 'Actual viewport/menu/mark smoke check failed. Inspect images and runtime log; no visual pass is claimed.'
 }
-foreach ($name in @('world','menu','field-mark','sky-view','last-broadcast')) {
+$frames=@('world','menu','field-mark','sky-view','last-broadcast')
+if (!$Windowed) {
+    $frames+='wet-apron'
+    if ($proof.'wet-apron'.lowerCentreLuma8bit -lt 3) { throw 'The wet apron did not render in the actual Coast level.' }
+}
+foreach ($name in $frames) {
     $png=Join-Path $captures ($name+'.png')
     if (!(Test-Path -LiteralPath $png -PathType Leaf) -or (Get-Item -LiteralPath $png).Length -lt 1024) {
         throw "Missing or empty actual viewport screenshot: $name"

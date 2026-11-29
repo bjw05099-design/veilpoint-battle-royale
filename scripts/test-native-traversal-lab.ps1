@@ -35,7 +35,8 @@ if ($report.schema -ne 'veilpoint-traversal-lab-v1' -or $report.passed -ne $true
     $report.peakCameraStepCm -lt 2 -or $report.peakCameraStepCm -gt 8.01 -or $report.metricPavingVerified -ne $true -or
     $report.practiceTrials -ne 3 -or $report.verifiedCourseStarts -ne 4 -or $report.practiceLightSmoothTravelCm -le 32 -or
     $report.practiceLightCoarseTravelCm -ge .55 * $report.practiceLightSmoothTravelCm -or
-    $report.practiceLightPeakCmPerSec -le 2. * $report.practiceHeavyPeakCmPerSec) {
+    $report.practiceLightPeakCmPerSec -le 2. * $report.practiceHeavyPeakCmPerSec -or
+    $report.standingBlockedUnderRoof -ne $true -or $report.crouchedViewUnderRoofCm -ge 96) {
     throw 'Packaged traversal did not verify the terrain courses, movement base or carrier obstruction.'
 }
 foreach ($name in @('traversal-lab','lab-paving-detail')) {
