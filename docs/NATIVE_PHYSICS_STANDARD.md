@@ -65,6 +65,8 @@ its collision sweep is blocked. The two pads at the far end let you push 12 kg
 and 38 kg props over different physical materials. Look at a nearby crate and
 press F to compare two seconds of measured travel and peak speed under the same
 in-game push. F6 resets the entire course.
+F1 through F4 put the player at the stairs, ramp, boarding dock or crate pad.
+The centre marker highlights a nearby unobstructed crate when F can push it.
 
 The cooked lab check walks both lane routes, verifies based movement over
 225 cm of carrier travel, holds the carrier at a temporary obstruction and
