@@ -35,6 +35,10 @@ On ramps, count the part of the observed rise that follows the supporting
 floor normal. Flat floor steps and capsule height corrections count only the
 horizontal path. The packaged Aden diagnostic samples both directions and
 vertical corrections using normals read from the actual cooked terrain.
+The rendered camera eases discrete steps on static support. It follows the
+solved slope directly and limits any step easing to eight centimetres. A short
+clearance sweep protects the view near an overhang. The movement capsule and
+camera component retain their original collision and interaction coordinates.
 
 At the coastal apron's wet boundary, the fraction of the capsule footprint
 over the slab blends the authored dry and wet grip and speed values. The

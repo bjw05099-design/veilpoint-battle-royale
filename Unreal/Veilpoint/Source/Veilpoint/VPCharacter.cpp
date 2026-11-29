@@ -94,12 +94,32 @@ void AVPCharacter::OnLocomotionUpdated(float DeltaSeconds, FVector OldLocation, 
         || !Movement->CurrentFloor.IsWalkableFloor())
     {
         LocomotionCadence.ResetContact();
+        StepView = {};
         return;
     }
     const FVector Travel = GetActorLocation() - OldLocation;
     const FVector Normal = Movement->CurrentFloor.HitResult.ImpactNormal;
     const double ContactDistance = VPFooting::GroundedTravelCm(Travel.X, Travel.Y, Travel.Z, Normal.X, Normal.Y, Normal.Z);
     LocomotionCadence.Advance(ContactDistance, Movement->IsCrouching(), bSprinting);
+    if (const auto* Base = GetMovementBase(); Base && Base->Mobility == EComponentMobility::Static)
+    {
+        const double PlaneRise = VPFooting::GroundedRiseCm(Travel.X, Travel.Y, Travel.Z, Normal.X, Normal.Y, Normal.Z);
+        StepView.AddStep(Travel.Size2D(), Travel.Z - PlaneRise);
+    }
+}
+
+void AVPCharacter::CalcCamera(float DeltaSeconds, FMinimalViewInfo& View)
+{
+    Super::CalcCamera(DeltaSeconds, View);
+    if (!IsLocallyControlled() || !IsAlive() || !GetCharacterMovement()->IsMovingOnGround()) return;
+    const double Alpha = 1. - SightBlend;
+    const FVector Offset(0., 0., StepView.OffsetCm * Alpha);
+    if (Offset.IsNearlyZero(.03)) return;
+    FHitResult Hit;
+    const FCollisionQueryParams Query(SCENE_QUERY_STAT(VPStepView), false, this);
+    const bool bHit = GetWorld()->SweepSingleByChannel(Hit, View.Location, View.Location + Offset,
+        FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(4.f), Query);
+    View.Location += Offset * (bHit ? Hit.Time : 1.);
 }
 
 void AVPCharacter::RecordRoundZonePresence(bool bOutside)
@@ -260,6 +280,7 @@ void AVPCharacter::ApplySprintSpeed()
 void AVPCharacter::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
+    StepView.Advance(DeltaSeconds);
     if(HasAuthority() && bReloading)
     {
         if(!IsAlive() || !IsWeaponPhaseActive())
