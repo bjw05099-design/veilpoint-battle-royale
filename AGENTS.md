@@ -30,12 +30,26 @@
 
 - Preserve Windows PC keyboard/mouse controls, F interaction, and middle-click
   marking. Story and Battle Royale ship separately, with story first.
-- Allocate 100% of ongoing development to the shared Unreal foundations:
-  gameplay firearms, the weapon engine, the physics engine, map implementation,
-  animation, and textures and their materials. Story mode and Battle Royale
+- Allocate 100% of ongoing development to photorealistic shared Unreal
+  foundations across seven areas: in-game firearm visuals, the gameplay weapon
+  engine, world and character physics, animation, textures and materials,
+  playable map implementation, and graphics. Story mode and Battle Royale
   each have a 0% share. Keep this allocation until the user changes it.
   Count shared work and its stabilization once. Choose the mix within the
   shared group for the next playable increment.
+- Use observable references for visual scale, proportion, lighting and surface
+  response. Author firearm exteriors, first-person animation and sound and
+  visual effects for on-screen presentation. Tune shared weapon behavior as
+  game rules with responsive input and consistent feedback.
+- Develop weight, contact, and motion through Unreal physics and animation.
+  Resolve surface contact, foot placement, transitions and camera continuity
+  together. Author physically based textures and materials at consistent world
+  scale. Evaluate them in the playable scene with representative lighting,
+  shadows, reflections and exposure.
+- Verify affected areas in the playable Windows build. Use repeatable
+  screenshots and motion captures for visual changes, representative Unreal
+  movement and collision checks for physics, and frame measurements for
+  rendering performance changes. Record the scope each check actually covers.
 - Map implementation covers playable Unreal levels, sourced terrain and
   geometry, traversal and collision. Pause development on the field map,
   regional atlas, minimap and their controls, pins and display layers until
