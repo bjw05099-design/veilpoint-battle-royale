@@ -111,15 +111,21 @@ void AVPCharacter::OnLocomotionUpdated(float DeltaSeconds, FVector OldLocation, 
 void AVPCharacter::CalcCamera(float DeltaSeconds, FMinimalViewInfo& View)
 {
     Super::CalcCamera(DeltaSeconds, View);
-    if (!IsLocallyControlled() || !IsAlive() || !GetCharacterMovement()->IsMovingOnGround()) return;
-    const double Alpha = 1. - SightBlend;
-    const FVector Offset(0., 0., StepView.OffsetCm * Alpha);
-    if (Offset.IsNearlyZero(.03)) return;
+    if (!IsLocallyControlled() || !IsAlive() || !BodyCamera) return;
+    const auto* Movement = GetCharacterMovement();
+    const bool bCrouchPose = Movement->IsCrouching();
+    const double Step = Movement->IsMovingOnGround() ? StepView.OffsetCm * (1. - SightBlend) : 0.;
+    if (!bCrouchPose && FMath::IsNearlyZero(StanceView.OffsetCm + Step, .03)) return;
+
+    const double SafeZ = GetActorLocation().Z + GetCapsuleComponent()->GetScaledCapsuleHalfHeight() - 8.;
+    FVector Anchor = View.Location;
+    Anchor.Z = FMath::Min(Anchor.Z, SafeZ);
+    const FVector Destination = View.Location + FVector(0., 0., StanceView.OffsetCm + Step);
     FHitResult Hit;
-    const FCollisionQueryParams Query(SCENE_QUERY_STAT(VPStepView), false, this);
-    const bool bHit = GetWorld()->SweepSingleByChannel(Hit, View.Location, View.Location + Offset,
+    const FCollisionQueryParams Query(SCENE_QUERY_STAT(VPViewClearance), false, this);
+    const bool bHit = GetWorld()->SweepSingleByChannel(Hit, Anchor, Destination,
         FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(4.f), Query);
-    View.Location += Offset * (bHit ? Hit.Time : 1.);
+    View.Location = bHit ? Hit.Location : Destination;
 }
 
 void AVPCharacter::RecordRoundZonePresence(bool bOutside)
@@ -281,6 +287,12 @@ void AVPCharacter::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
     StepView.Advance(DeltaSeconds);
+    if (IsLocallyControlled() && IsAlive() && BodyCamera)
+    {
+        const double EyeZ = BodyCamera->GetComponentLocation().Z - GetActorLocation().Z;
+        const double HalfHeight = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+        StanceView.Advance(VPFooting::FStanceView::RestOffset(EyeZ, HalfHeight, GetCharacterMovement()->IsCrouching()), DeltaSeconds);
+    }
     if(HasAuthority() && bReloading)
     {
         if(!IsAlive() || !IsWeaponPhaseActive())

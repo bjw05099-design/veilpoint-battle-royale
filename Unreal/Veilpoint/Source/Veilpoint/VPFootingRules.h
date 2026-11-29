@@ -61,6 +61,23 @@ struct FStepView
     }
 };
 
+struct FStanceView
+{
+    double OffsetCm = 0.;
+
+    static double RestOffset(double EyeZ, double HalfHeight, bool Crouched)
+    {
+        return Crouched ? std::min(0., HalfHeight - 8. - EyeZ) : 0.;
+    }
+
+    void Advance(double HeadroomOffset, double Seconds)
+    {
+        if (Seconds <= 0.) return;
+        OffsetCm += (HeadroomOffset - OffsetCm) * (1. - std::exp(-16. * Seconds));
+        if (std::abs(OffsetCm - HeadroomOffset) < .03) OffsetCm = HeadroomOffset;
+    }
+};
+
 struct FCadence
 {
     double Progress = 0.;

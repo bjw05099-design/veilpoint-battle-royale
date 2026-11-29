@@ -10,14 +10,38 @@
 #include "CollisionShape.h"
 #include "VPLastBroadcastPaths.h"
 #include "Components/PrimitiveComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
 #include "Engine/StaticMeshActor.h"
+#include "Engine/Texture2D.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "Materials/MaterialInterface.h"
 
 namespace
 {
-bool VerifyApronContact(UWorld* World, bool& bBrakingVerified)
+bool VerifyWetApronFinish(UWorld* World)
+{
+    int32 Checked = 0;
+    for (TActorIterator<AStaticMeshActor> It(World); It; ++It)
+    {
+        if (!It->ActorHasTag(TEXT("VP_WetApronVisual"))) continue;
+        const auto* Surface = It->GetStaticMeshComponent();
+        const auto* Material = Surface ? Surface->GetMaterial(0) : nullptr;
+        UTexture* Texture = nullptr;
+        if (!Surface || Surface->GetCollisionEnabled() != ECollisionEnabled::NoCollision
+            || !Surface->IsVisible() || !Material || Material->GetName() != TEXT("M_CH01_WetPaving")
+            || !Material->GetTextureParameterValue(FMaterialParameterInfo(TEXT("PavingDetail")), Texture)
+            || !Texture || Texture->GetName() != TEXT("T_VPPavingDetail")) return false;
+        const auto Bounds = Surface->Bounds.GetBox();
+        if (!Bounds.GetCenter().Equals(FVector(VPFooting::ApronX, VPFooting::ApronY, -4.5), .1)
+            || !Bounds.GetExtent().Equals(FVector(VPFooting::HalfWidth, VPFooting::HalfLength, .5), .1)) return false;
+        ++Checked;
+    }
+    return Checked == 1;
+}
+
+bool VerifyApronContact(UWorld* World, bool& bBrakingVerified, double& WetDistance, double& DryDistance)
 {
     const TActorIterator<AVPWorldBootstrap> Harbor(World);
     if (!Harbor || !Harbor->Ground) return false;
@@ -42,7 +66,7 @@ bool VerifyApronContact(UWorld* World, bool& bBrakingVerified)
     Spawn.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
     auto* Probe = World->SpawnActor<AVPCharacter>(AVPCharacter::StaticClass(),
         Dry.ImpactPoint + FVector(0., 0., 120.), FRotator::ZeroRotator, Spawn);
-    if (!Probe) return true;
+    if (!Probe) return false;
 
     auto* Movement = Probe->GetCharacterMovement();
     Movement->SetMovementMode(MOVE_Walking);
@@ -65,19 +89,35 @@ bool VerifyApronContact(UWorld* World, bool& bBrakingVerified)
         Movement->CurrentFloor.SetFromSweep(Floor, 0.f, Movement->IsWalkable(Floor));
         Probe->Tick(0.f);
     };
+    const auto BrakeFromSameSpeed = [&]()
+    {
+        constexpr float Dt = 1.f / 120.f;
+        Movement->Velocity = FVector(350., 0., 0.);
+        double Distance = 0.;
+        for (int32 Step = 0; Step < 120 && !Movement->Velocity.IsNearlyZero(); ++Step)
+        {
+            const double Before = Movement->Velocity.Size2D();
+            Movement->CalcVelocity(Dt, Movement->GroundFriction, false, Movement->GetMaxBrakingDeceleration());
+            Distance += (Before + Movement->Velocity.Size2D()) * (.5 * Dt);
+        }
+        return Distance;
+    };
     Apply(Wet);
     const bool bWetGrip = Matches(VPFooting::WetGripScale)
         && FMath::IsNearlyEqual(Movement->GetMaxBrakingDeceleration(), DryDeceleration * VPFooting::WetGripScale);
+    WetDistance = BrakeFromSameSpeed();
     Apply(Edge);
     const bool bEdgeGrip = Matches(FMath::Lerp(1.f, VPFooting::WetGripScale, .5f))
         && FMath::IsNearlyEqual(Movement->MaxWalkSpeed, DrySpeed * FMath::Lerp(1.f, VPFooting::WetSpeedScale, .5f), .01f);
     Apply(Dry);
     const bool bDryGrip = Matches(1.f);
+    DryDistance = BrakeFromSameSpeed();
     Apply(Wet);
     const bool bWetAgain = Matches(VPFooting::WetGripScale);
     Movement->SetMovementMode(MOVE_Falling);
     Probe->Tick(0.f);
-    bBrakingVerified = bWetGrip && bEdgeGrip && bDryGrip && bWetAgain && Matches(1.f);
+    bBrakingVerified = bWetGrip && bEdgeGrip && bDryGrip && bWetAgain && Matches(1.f)
+        && DryDistance > 5. && WetDistance > DryDistance * 1.2;
     Probe->Destroy();
     return true;
 }
@@ -163,8 +203,12 @@ int32 VPTickLastBroadcastSmoke(AVPPlayerController* Desktop,const TSharedRef<FJs
         const bool PavingOK=VerifyPavingSupport(World,Desktop->GetPawn(),PavingFailure);
         Report->SetBoolField(TEXT("pavingSurfaceDoesNotBlockMovement"),PavingOK);
         bool bBrakingVerified = false;
-        Report->SetBoolField(TEXT("wetApronGroundContactVerified"), VerifyApronContact(World, bBrakingVerified));
+        double WetDistance = 0., DryDistance = 0.;
+        Report->SetBoolField(TEXT("wetApronGroundContactVerified"), VerifyApronContact(World, bBrakingVerified, WetDistance, DryDistance));
         Report->SetBoolField(TEXT("wetApronBrakingVerified"), bBrakingVerified);
+        Report->SetBoolField(TEXT("wetApronFinishVerified"), VerifyWetApronFinish(World));
+        Report->SetNumberField(TEXT("wetApronStoppingDistanceCm"), WetDistance);
+        Report->SetNumberField(TEXT("dryApronStoppingDistanceCm"), DryDistance);
         Report->SetStringField(TEXT("pavingSupportFailure"),PavingFailure);
         Report->SetBoolField(TEXT("shelterOpeningsAndWallsVerified"),VerifyShelterPassages(World,Desktop->GetPawn()));
     }

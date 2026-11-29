@@ -337,7 +337,12 @@ void AVPTraversalLabMode::Tick(float DeltaSeconds)
             const bool bMassDifference = PracticeSpeed[0] > 75. && PracticeSpeed[1] > 16.
                 && PracticeSpeed[0] > 2. * PracticeSpeed[1];
             const bool bGripDifference = PracticeTravel[0] > 32. && PracticeTravel[2] < .55 * PracticeTravel[0];
-            return FinishDiagnostic(*Desktop, bMassDifference && bGripDifference);
+            if (!bMassDifference || !bGripDifference
+                || !StartRoute(*Pawn, TEXT("LabLowClearanceStart"), TEXT("LabLowClearanceEnd")))
+                return FinishDiagnostic(*Desktop, false);
+            Pawn->Crouch();
+            Stage = EProof::LowClearance;
+            break;
         }
         if (!bPracticeStarted)
         {
@@ -362,6 +367,47 @@ void AVPTraversalLabMode::Tick(float DeltaSeconds)
         PracticeSpeed[PracticeIndex] = Desktop->GetPracticePeakSpeed();
         ++PracticeIndex;
         bPracticeStarted = false;
+        break;
+    }
+    case EProof::LowClearance:
+    {
+        const auto* Movement = Pawn->GetCharacterMovement();
+        if (ClearAttemptAt < 0.)
+        {
+            if (!Movement->IsCrouching()) return;
+            if (Pawn->GetActorLocation().X < 1640.)
+            {
+                Pawn->AddMovementInput(FVector::ForwardVector, .7f);
+                return;
+            }
+            Pawn->UnCrouch();
+            ClearAttemptAt = Now;
+            return;
+        }
+        if (Now - ClearAttemptAt < .2) return;
+        if (Pawn->GetActorLocation().X < 1790.)
+        {
+            FMinimalViewInfo View;
+            Pawn->CalcCamera(0.f, View);
+            CrouchCameraZ = View.Location.Z;
+            if (!Movement->IsCrouching() || CrouchCameraZ <= 40. || CrouchCameraZ >= 96.)
+                return FinishDiagnostic(*Desktop, false);
+            bStandBlockedUnderRoof = true;
+        }
+        if (Pawn->GetActorLocation().X < RouteEnd.X - 25.)
+        {
+            Pawn->AddMovementInput(FVector::ForwardVector, .7f);
+            return;
+        }
+        Stage = EProof::Stand;
+        break;
+    }
+    case EProof::Stand:
+    {
+        if (Pawn->GetCharacterMovement()->IsCrouching()) return;
+        FMinimalViewInfo View;
+        Pawn->CalcCamera(0.f, View);
+        if (View.Location.Z > 120.) FinishDiagnostic(*Desktop, bStandBlockedUnderRoof);
         break;
     }
     }
@@ -415,6 +461,8 @@ void AVPTraversalLabMode::FinishDiagnostic(AVPTraversalLabController& Desktop, b
     Report->SetNumberField(TEXT("practiceLightCoarseTravelCm"), PracticeTravel[2]);
     Report->SetNumberField(TEXT("practiceLightPeakCmPerSec"), PracticeSpeed[0]);
     Report->SetNumberField(TEXT("practiceHeavyPeakCmPerSec"), PracticeSpeed[1]);
+    Report->SetBoolField(TEXT("standingBlockedUnderRoof"), bStandBlockedUnderRoof);
+    Report->SetNumberField(TEXT("crouchedViewUnderRoofCm"), CrouchCameraZ);
     VPWriteVisualSmokeReport(Report);
     SetActorTickEnabled(false);
     UKismetSystemLibrary::QuitGame(&Desktop, &Desktop, EQuitPreference::Quit, false);

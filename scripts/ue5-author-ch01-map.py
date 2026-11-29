@@ -16,6 +16,9 @@ from pathlib import Path
 import unreal
 
 MAP_PACKAGE = "/Game/Maps/CH01_Coast"
+WET_APRON_TAG = "VP_WetApronVisual"
+WET_APRON_CENTRE = (3500., -4000.)
+WET_APRON_HALF_SIZE = (700., 900.)
 PROJECT_CONTENT = os.path.abspath(os.path.join(
     unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()), "Maps"))
 MAP_FILE = os.path.join(PROJECT_CONTENT, "CH01_Coast.umap")
@@ -159,6 +162,7 @@ def create_civic_finishes():
     """Original opaque PBR blockout finishes, saved and referenced by the map."""
     specs = {
         "Paving": ((0.26, 0.21, 0.15), 0.9, 0.0),
+        "WetPaving": ((0.26, 0.21, 0.15), 0.9, 0.0),
         "Wall": ((0.48, 0.43, 0.34), 0.78, 0.0),
         "Metal": ((0.12, 0.16, 0.17), 0.45, 0.7),
         "ShelterTeal": ((0.075, 0.26, 0.23), 0.83, 0.0),
@@ -186,8 +190,8 @@ def create_civic_finishes():
         base.set_editor_property("constant", unreal.LinearColor(*color, 1.0))
         metallic_node = library.create_material_expression(material, unreal.MaterialExpressionConstant)
         metallic_node.set_editor_property("r", metallic)
-        if name == "Paving":
-            base, roughness_node = connect_metric_paving(material, base, paving)
+        if name in ("Paving", "WetPaving"):
+            base, roughness_node = connect_metric_paving(material, base, paving, name == "WetPaving")
         else:
             roughness_node = library.create_material_expression(material, unreal.MaterialExpressionConstant)
             roughness_node.set_editor_property("r", roughness)
@@ -202,7 +206,7 @@ def create_civic_finishes():
     return result
 
 
-def connect_metric_paving(material, tint, paving):
+def connect_metric_paving(material, tint, paving, wet):
     graph = unreal.MaterialEditingLibrary
     def node(kind, **props):
         result = graph.create_material_expression(material, kind)
@@ -222,6 +226,32 @@ def connect_metric_paving(material, tint, paving):
               (tint, "", colour, "B"), (sample, "G", roughness, "Alpha"))
     if not all(graph.connect_material_expressions(*entry) for entry in inputs):
         raise RuntimeError("Could not connect the metric paving detail")
+    if wet:
+        # Feather the same rectangle used by the native footing rule.
+        centre = node(unreal.MaterialExpressionConstant2Vector, r=WET_APRON_CENTRE[0], g=WET_APRON_CENTRE[1])
+        half_size = node(unreal.MaterialExpressionConstant2Vector, r=WET_APRON_HALF_SIZE[0], g=WET_APRON_HALF_SIZE[1])
+        centre_delta = node(unreal.MaterialExpressionSubtract)
+        absolute = node(unreal.MaterialExpressionAbs)
+        distance = node(unreal.MaterialExpressionSubtract)
+        x = node(unreal.MaterialExpressionComponentMask, r=True, g=False, b=False, a=False)
+        y = node(unreal.MaterialExpressionComponentMask, r=False, g=True, b=False, a=False)
+        edge = node(unreal.MaterialExpressionMin)
+        fade = node(unreal.MaterialExpressionMultiply, const_b=1. / 42.)
+        weight = node(unreal.MaterialExpressionSaturate)
+        dark = node(unreal.MaterialExpressionMultiply, const_b=.52)
+        wet_rough = node(unreal.MaterialExpressionLinearInterpolate, const_a=.20, const_b=.44)
+        wet_colour = node(unreal.MaterialExpressionLinearInterpolate)
+        result_rough = node(unreal.MaterialExpressionLinearInterpolate)
+        inputs = ((xy, "", centre_delta, "A"), (centre, "", centre_delta, "B"),
+                  (centre_delta, "", absolute, ""), (half_size, "", distance, "A"), (absolute, "", distance, "B"),
+                  (distance, "", x, ""), (distance, "", y, ""), (x, "", edge, "A"), (y, "", edge, "B"),
+                  (edge, "", fade, "A"), (fade, "", weight, ""), (colour, "", dark, "A"),
+                  (sample, "G", wet_rough, "Alpha"), (colour, "", wet_colour, "A"), (dark, "", wet_colour, "B"),
+                  (weight, "", wet_colour, "Alpha"), (roughness, "", result_rough, "A"),
+                  (wet_rough, "", result_rough, "B"), (weight, "", result_rough, "Alpha"))
+        if not all(graph.connect_material_expressions(*entry) for entry in inputs):
+            raise RuntimeError("Could not connect the wet paving detail")
+        colour, roughness = wet_colour, result_rough
     graph.layout_material_expressions(material)
     return colour, roughness
 
@@ -500,6 +530,18 @@ def author_ch01():
     daylight = configure_daylight(sun, skylight, atmosphere)
     atmosphere.set_actor_label("VP_CH01_SkyAtmosphere")
     finishes = create_civic_finishes()
+    wet = actors.spawn_actor_from_class(unreal.StaticMeshActor,
+        unreal.Vector(*WET_APRON_CENTRE, -4.5), unreal.Rotator())
+    if not wet:
+        raise RuntimeError("Could not author the coastal wet apron")
+    wet.set_actor_label(WET_APRON_TAG)
+    wet.set_editor_property("tags", [WET_APRON_TAG])
+    wet_mesh = wet.get_component_by_class(unreal.StaticMeshComponent)
+    wet_mesh.set_static_mesh(cube)
+    wet_mesh.set_material(0, finishes["WetPaving"])
+    wet_mesh.set_editor_property("cast_shadow", False)
+    wet.set_actor_scale3d(unreal.Vector(*(axis / 50. for axis in WET_APRON_HALF_SIZE), .01))
+    persist_collision_profile(wet_mesh, False)
 
     spawned = []
     for piece in layout["pieces"]:
@@ -540,6 +582,14 @@ def author_ch01():
     saved_actors = actors.get_all_level_actors()
     daylight = verify_saved_daylight(saved_actors)
     finish_proof = verify_saved_finishes(saved_actors, finishes)
+    wet_actors = [actor for actor in saved_actors if actor.get_actor_label() == WET_APRON_TAG]
+    if len(wet_actors) != 1 or WET_APRON_TAG not in [str(tag) for tag in wet_actors[0].get_editor_property("tags")]:
+        raise RuntimeError("Reloaded coast lost the wet apron surface")
+    wet_mesh = wet_actors[0].get_component_by_class(unreal.StaticMeshComponent)
+    verify_collision_profile(wet_mesh, False)
+    if wet_mesh.get_material(0).get_path_name() != finishes["WetPaving"].get_path_name():
+        raise RuntimeError("Reloaded wet apron lost its material")
+    finish_proof["wetApronSaved"] = True
     harbor_proof = verify_saved_harbor(saved_actors, harbor_proof)
     broadcast_proof = verify_saved_last_broadcast(saved_actors, broadcast_proof)
     with open(MAP_FILE, "rb") as stream:
