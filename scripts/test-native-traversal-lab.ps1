@@ -31,14 +31,17 @@ try {
 $report=Get-Content -LiteralPath (Join-Path $captures 'visual-smoke.json') -Raw | ConvertFrom-Json
 if ($report.schema -ne 'veilpoint-traversal-lab-v1' -or $report.passed -ne $true -or $report.movingProps -ne 4 -or
     [Math]::Abs($report.stairsRiseCm - 112) -gt 5 -or [Math]::Abs($report.rampRiseCm - 112) -gt 5 -or
-    $report.baseTravelCm -lt 225 -or $report.riderDriftCm -gt 8 -or $report.resumedAfterBlockCm -lt 105) {
+    $report.baseTravelCm -lt 225 -or $report.riderDriftCm -gt 8 -or $report.resumedAfterBlockCm -lt 105 -or
+    $report.peakCameraStepCm -lt 2 -or $report.peakCameraStepCm -gt 8.01 -or $report.metricPavingVerified -ne $true) {
     throw 'Packaged traversal did not verify the terrain courses, movement base or carrier obstruction.'
 }
-$frame=$report.'traversal-lab'
-$png=Join-Path $captures 'traversal-lab.png'
-if ($frame.map -notmatch 'TraversalLab$' -or $frame.width -ne 1280 -or $frame.height -ne 720 -or
-    $frame.lowerCentreLuma8bit -lt 3 -or !(Test-Path -LiteralPath $png -PathType Leaf) -or
-    (Get-Item -LiteralPath $png).Length -lt 16000) { throw 'Missing actual traversal lab viewport evidence.' }
+foreach ($name in @('traversal-lab','lab-paving-detail')) {
+    $frame=$report.$name
+    $png=Join-Path $captures ($name+'.png')
+    if ($frame.map -notmatch 'TraversalLab$' -or $frame.width -ne 1280 -or $frame.height -ne 720 -or
+        $frame.lowerCentreLuma8bit -lt 3 -or !(Test-Path -LiteralPath $png -PathType Leaf) -or
+        (Get-Item -LiteralPath $png).Length -lt 16000) { throw "Missing actual traversal lab viewport evidence: $name" }
+}
 if ((Get-Content -LiteralPath $log -Raw) -match 'Ensure condition failed|Fatal error:|Unhandled Exception:') {
     throw 'Packaged traversal lab reported an engine error.'
 }

@@ -4,6 +4,7 @@
 #include "VPCharacter.h"
 #include "VPPhysicsProp.h"
 #include "VPVisualSmoke.h"
+#include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InputComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
@@ -11,11 +12,13 @@
 #include "Engine/Canvas.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/TargetPoint.h"
+#include "Engine/Texture2D.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 
@@ -132,6 +135,12 @@ void AVPTraversalLabMode::Tick(float DeltaSeconds)
     case EProof::Ramp:
     {
         const FVector Axis = (RouteEnd - RouteStart).GetSafeNormal2D();
+        if (Stage == EProof::Stairs)
+        {
+            FMinimalViewInfo Rendered;
+            Pawn->CalcCamera(0.f, Rendered);
+            PeakStairView = FMath::Max(PeakStairView, Pawn->BodyCamera->GetComponentLocation().Z - Rendered.Location.Z);
+        }
         if (FVector::DotProduct(RouteEnd - Pawn->GetActorLocation(), Axis) > 45.)
         {
             Pawn->AddMovementInput(Axis, .6f);
@@ -230,6 +239,15 @@ void AVPTraversalLabMode::FinishDiagnostic(AVPTraversalLabController& Desktop, b
     int32 Props = 0;
     for (TActorIterator<AVPPhysicsProp> Prop(GetWorld()); Prop; ++Prop)
         if (Prop->Body->IsSimulatingPhysics()) ++Props;
+    bool bPavingDetail = false;
+    for (TActorIterator<AStaticMeshActor> Surface(GetWorld()); Surface && !bPavingDetail; ++Surface)
+    {
+        const auto* Material = Surface->GetStaticMeshComponent()->GetMaterial(0);
+        UTexture* Texture = nullptr;
+        bPavingDetail = Material && Material->GetName() == TEXT("M_CH01_Paving")
+            && Material->GetTextureParameterValue(FMaterialParameterInfo(TEXT("PavingDetail")), Texture)
+            && Texture && Texture->GetName() == TEXT("T_VPPavingDetail");
+    }
     if (DiagnosticCapture)
     {
         DiagnosticCapture->SetWorldLocationAndRotation(FVector(-1750., 0., 1420.), FRotator(-23., 0., 0.));
@@ -237,12 +255,19 @@ void AVPTraversalLabMode::FinishDiagnostic(AVPTraversalLabController& Desktop, b
         const auto Frame = VPReadVisualSmokeFrame(&Desktop, DiagnosticCapture, TEXT("traversal-lab"));
         if (Frame) Report->SetObjectField(TEXT("traversal-lab"), Frame);
         else bPassed = false;
+        DiagnosticCapture->SetWorldLocationAndRotation(FVector(-1650., 115., 128.), FRotator(-67., 0., 0.));
+        DiagnosticCapture->CaptureScene();
+        const auto Detail = VPReadVisualSmokeFrame(&Desktop, DiagnosticCapture, TEXT("lab-paving-detail"));
+        if (Detail) Report->SetObjectField(TEXT("lab-paving-detail"), Detail);
+        else bPassed = false;
     }
     else bPassed = false;
     Report->SetStringField(TEXT("schema"), TEXT("veilpoint-traversal-lab-v1"));
-    Report->SetBoolField(TEXT("passed"), bPassed && Props == 4);
+    Report->SetBoolField(TEXT("passed"), bPassed && Props == 4 && bPavingDetail && PeakStairView >= 2. && PeakStairView <= 8.01);
     Report->SetNumberField(TEXT("stage"), int32(Stage));
     Report->SetNumberField(TEXT("stairsRiseCm"), StairsRise);
+    Report->SetNumberField(TEXT("peakCameraStepCm"), PeakStairView);
+    Report->SetBoolField(TEXT("metricPavingVerified"), bPavingDetail);
     Report->SetNumberField(TEXT("rampRiseCm"), RampRise);
     Report->SetNumberField(TEXT("baseTravelCm"), RideDistance);
     Report->SetNumberField(TEXT("riderDriftCm"), RiderDrift);

@@ -55,6 +55,7 @@ private:
     double StartedAt = 0.;
     double BlockedAt = -1.;
     double StairsRise = 0.;
+    double PeakStairView = 0.;
     double RampRise = 0.;
     double RideDistance = 0.;
     double RiderDrift = 0.;
