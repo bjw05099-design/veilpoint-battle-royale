@@ -85,6 +85,7 @@ private:
     uint32 JumpStepCount = 0;
     double CrouchEntryPopCm = 0.;
     double CrouchExitPopCm = 0.;
+    bool bFirstPersonAnchorVerified = false;
     double RideDistance = 0.;
     double RiderDrift = 0.;
     double ResumeDistance = 0.;

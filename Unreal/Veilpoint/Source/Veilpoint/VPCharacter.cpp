@@ -118,7 +118,11 @@ void AVPCharacter::CalcCamera(float DeltaSeconds, FMinimalViewInfo& View)
     const double Landing = bGrounded ? VPWeaponView::LandingDip(GetWorld()->GetTimeSeconds() - LandedAt, LandedStrength) : 0.;
     const double Step = bGrounded ? StepView.OffsetCm : 0.;
     const double OffsetCm = StanceView.OffsetCm + (Step - .58 * Landing) * (1. - SightBlend);
-    if (!bCrouchPose && FMath::IsNearlyZero(OffsetCm, .03)) return;
+    if (!bCrouchPose && FMath::IsNearlyZero(OffsetCm, .03))
+    {
+        FirstPersonRenderAnchor->SetRelativeLocation(FVector::ZeroVector);
+        return;
+    }
 
     const double SafeZ = GetActorLocation().Z + GetCapsuleComponent()->GetScaledCapsuleHalfHeight() - 8.;
     FVector Anchor = View.Location;
@@ -129,6 +133,8 @@ void AVPCharacter::CalcCamera(float DeltaSeconds, FMinimalViewInfo& View)
     const bool bHit = GetWorld()->SweepSingleByChannel(Hit, Anchor, Destination,
         FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(4.f), Query);
     View.Location = bHit ? Hit.Location : Destination;
+    // Draw local first-person parts from the same eased position as the camera.
+    FirstPersonRenderAnchor->SetWorldLocation(View.Location);
 }
 
 void AVPCharacter::RecordRoundZonePresence(bool bOutside)

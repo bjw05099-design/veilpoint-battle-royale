@@ -206,6 +206,8 @@ private:
     VPWeaponView::FTranslationLag WeaponViewTranslationLag;
     TOptional<FRotator> PreviousWeaponViewRotation;
     UPROPERTY()
+    TObjectPtr<USceneComponent> FirstPersonRenderAnchor;
+    UPROPERTY()
     TObjectPtr<USceneComponent> WeaponViewRoot;
     UPROPERTY()
     TObjectPtr<UStaticMesh> WeaponViewBox;

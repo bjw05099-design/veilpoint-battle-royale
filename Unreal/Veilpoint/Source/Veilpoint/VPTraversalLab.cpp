@@ -242,12 +242,16 @@ void AVPTraversalLabMode::Tick(float DeltaSeconds)
         Movement->Crouch();
         if (!Movement->IsCrouching()) return FinishDiagnostic(*Desktop, false);
         Pawn->CalcCamera(0.f, CrouchedView);
+        const auto* RenderAnchor = Cast<USceneComponent>(Pawn->GetDefaultSubobjectByName(TEXT("FirstPersonRenderAnchor")));
+        bFirstPersonAnchorVerified = RenderAnchor && RenderAnchor->GetComponentLocation().Equals(CrouchedView.Location, .1);
         CrouchEntryPopCm = FMath::Abs(CrouchedView.Location.Z - StandingView.Location.Z);
         Movement->UnCrouch();
         if (Movement->IsCrouching()) return FinishDiagnostic(*Desktop, false);
         Pawn->CalcCamera(0.f, RestoredView);
         CrouchExitPopCm = FMath::Abs(RestoredView.Location.Z - CrouchedView.Location.Z);
-        if (CrouchEntryPopCm > 4. || CrouchExitPopCm > 4.) return FinishDiagnostic(*Desktop, false);
+        bFirstPersonAnchorVerified &= RenderAnchor && RenderAnchor->GetComponentLocation().Equals(RestoredView.Location, .1);
+        if (CrouchEntryPopCm > 4. || CrouchExitPopCm > 4. || !bFirstPersonAnchorVerified)
+            return FinishDiagnostic(*Desktop, false);
         Stage = EProof::Stairs;
         break;
     }
@@ -499,6 +503,7 @@ void AVPTraversalLabMode::FinishDiagnostic(AVPTraversalLabController& Desktop, b
     Report->SetNumberField(TEXT("landingDipCm"), LandingDipCm);
     Report->SetNumberField(TEXT("crouchEntryPopCm"), CrouchEntryPopCm);
     Report->SetNumberField(TEXT("crouchExitPopCm"), CrouchExitPopCm);
+    Report->SetBoolField(TEXT("firstPersonAnchorVerified"), bFirstPersonAnchorVerified);
     Report->SetNumberField(TEXT("baseTravelCm"), RideDistance);
     Report->SetNumberField(TEXT("riderDriftCm"), RiderDrift);
     Report->SetNumberField(TEXT("resumedAfterBlockCm"), ResumeDistance);
