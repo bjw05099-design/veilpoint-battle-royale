@@ -1,0 +1,255 @@
+#include "VPTraversalLab.h"
+
+#include "VPCargoPlatform.h"
+#include "VPCharacter.h"
+#include "VPPhysicsProp.h"
+#include "VPVisualSmoke.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/InputComponent.h"
+#include "Components/SceneCaptureComponent2D.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/Canvas.h"
+#include "Engine/StaticMeshActor.h"
+#include "Engine/TargetPoint.h"
+#include "EngineUtils.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "InputCoreTypes.h"
+#include "Kismet/GameplayStatics.h"
+#include "Kismet/KismetSystemLibrary.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+
+void AVPTraversalLabController::SetupInputComponent()
+{
+    Super::SetupInputComponent();
+    InputComponent->BindKey(EKeys::F6, IE_Pressed, this, &AVPTraversalLabController::ResetCourse);
+}
+
+void AVPTraversalLabController::ResetCourse()
+{
+    if (GetNetMode() == NM_Standalone && !IsDesktopMenuOpen())
+        UGameplayStatics::OpenLevel(this, FName(TEXT("/Game/Maps/TraversalLab")));
+}
+
+void AVPTraversalLabHUD::DrawHUD()
+{
+    const auto* Desktop = Cast<AVPTraversalLabController>(PlayerOwner);
+    const auto* Pawn = Desktop ? Cast<AVPCharacter>(Desktop->GetPawn()) : nullptr;
+    if (!Canvas || !Pawn) return;
+    if (Desktop->IsDesktopMenuOpen())
+    {
+        Super::DrawHUD();
+        return;
+    }
+    const float Scale = FMath::Clamp(Canvas->ClipX / 1280.f, .72f, 1.35f);
+    const FLinearColor Ink(.85f, .93f, .93f);
+    DrawRect(FLinearColor(.018f, .029f, .042f, .92f), 20.f * Scale, 20.f * Scale, 455.f * Scale, 119.f * Scale);
+    DrawText(TEXT("TRAVERSAL LAB"), FLinearColor(.93f, .72f, .28f), 35.f * Scale, 31.f * Scale, nullptr, 1.3f * Scale);
+    DrawText(TEXT("Stairs left   |   Ramp right   |   Carrier & materials ahead"), Ink,
+        35.f * Scale, 62.f * Scale, nullptr, Scale);
+    const auto* Movement = Pawn->GetCharacterMovement();
+    const AActor* BaseOwner = Pawn->GetMovementBase() ? Pawn->GetMovementBase()->GetOwner() : nullptr;
+    const auto* Platform = Cast<AVPCargoPlatform>(BaseOwner);
+    const TCHAR* Contact = Platform ? TEXT("Carrier") : Movement->IsMovingOnGround() ? TEXT("Grounded") : TEXT("Airborne");
+    DrawText(FString::Printf(TEXT("%s   |   %.1f m/s   |   %u steps"), Contact,
+        Movement->Velocity.Size2D() / 100., Pawn->GetFootstepSequence()), Ink, 35.f * Scale, 86.f * Scale, nullptr, Scale);
+    DrawText(TEXT("F6  Reset course    ESC  Menu"), Ink, 35.f * Scale, 109.f * Scale, nullptr, .9f * Scale);
+}
+
+AVPTraversalLabMode::AVPTraversalLabMode()
+{
+    DefaultPawnClass = AVPCharacter::StaticClass();
+    PlayerControllerClass = AVPTraversalLabController::StaticClass();
+    HUDClass = AVPTraversalLabHUD::StaticClass();
+    PrimaryActorTick.bCanEverTick = true;
+    PrimaryActorTick.bStartWithTickEnabled = false;
+}
+
+void AVPTraversalLabMode::BeginPlay()
+{
+    Super::BeginPlay();
+#if !UE_BUILD_SHIPPING
+    if (GetNetMode() == NM_Standalone && FParse::Param(FCommandLine::Get(), TEXT("VPLabSmoke")))
+    {
+        StartedAt = GetWorld()->GetTimeSeconds();
+        SetActorTickEnabled(true);
+    }
+#endif
+}
+
+bool AVPTraversalLabMode::PlacePawn(AVPCharacter& Pawn, const FVector& Floor, const FRotator& Heading) const
+{
+    const auto* Capsule = Pawn.GetCapsuleComponent();
+    const FVector Centre = Floor + FVector(0., 0., Capsule->GetScaledCapsuleHalfHeight() + 4.);
+    auto* Movement = Pawn.GetCharacterMovement();
+    Movement->StopMovementImmediately();
+    if (!Pawn.TeleportTo(Centre, Heading, false, true)) return false;
+    Movement->SetMovementMode(MOVE_Falling);
+    Pawn.GetController()->SetControlRotation(Heading);
+    return true;
+}
+
+bool AVPTraversalLabMode::StartRoute(AVPCharacter& Pawn, FName Start, FName End)
+{
+    const ATargetPoint* First = nullptr;
+    const ATargetPoint* Last = nullptr;
+    for (TActorIterator<ATargetPoint> Marker(GetWorld()); Marker; ++Marker)
+    {
+        if (Marker->ActorHasTag(Start)) First = *Marker;
+        if (Marker->ActorHasTag(End)) Last = *Marker;
+    }
+    if (!First || !Last) return false;
+    RouteStart = First->GetActorLocation();
+    RouteEnd = Last->GetActorLocation();
+    FirstStep = Pawn.GetFootstepSequence();
+    return PlacePawn(Pawn, RouteStart, (RouteEnd - RouteStart).GetSafeNormal2D().Rotation());
+}
+
+void AVPTraversalLabMode::Tick(float DeltaSeconds)
+{
+    Super::Tick(DeltaSeconds);
+#if !UE_BUILD_SHIPPING
+    auto* Desktop = Cast<AVPTraversalLabController>(GetWorld()->GetFirstPlayerController());
+    auto* Pawn = Desktop ? Cast<AVPCharacter>(Desktop->GetPawn()) : nullptr;
+    if (!Pawn) return;
+    const double Now = GetWorld()->GetTimeSeconds();
+    if (Now > StartedAt + 55.)
+    {
+        FinishDiagnostic(*Desktop, false);
+        return;
+    }
+    switch (Stage)
+    {
+    case EProof::Prepare:
+        if (!DiagnosticCapture) DiagnosticCapture = VPCreateVisualSmokeCapture(Desktop);
+        if (Now < StartedAt + 1.5) return;
+        for (TActorIterator<AVPCargoPlatform> It(GetWorld()); It; ++It) Carrier = *It;
+        if (!DiagnosticCapture || !Carrier.IsValid() || !StartRoute(*Pawn, TEXT("LabStairStart"), TEXT("LabStairEnd")))
+            return FinishDiagnostic(*Desktop, false);
+        Stage = EProof::Stairs;
+        break;
+    case EProof::Stairs:
+    case EProof::Ramp:
+    {
+        const FVector Axis = (RouteEnd - RouteStart).GetSafeNormal2D();
+        if (FVector::DotProduct(RouteEnd - Pawn->GetActorLocation(), Axis) > 45.)
+        {
+            Pawn->AddMovementInput(Axis, .6f);
+            return;
+        }
+        const auto* Movement = Pawn->GetCharacterMovement();
+        const double Rise = Movement->CurrentFloor.HitResult.ImpactPoint.Z - RouteStart.Z;
+        if (!Movement->IsMovingOnGround() || !Movement->CurrentFloor.IsWalkableFloor()
+            || Pawn->GetFootstepSequence() - FirstStep < 3 || !FMath::IsNearlyEqual(Rise, RouteEnd.Z - RouteStart.Z, 5.))
+            return FinishDiagnostic(*Desktop, false);
+        if (Stage == EProof::Stairs)
+        {
+            StairsRise = Rise;
+            if (!StartRoute(*Pawn, TEXT("LabRampStart"), TEXT("LabRampEnd"))) return FinishDiagnostic(*Desktop, false);
+            Stage = EProof::Ramp;
+        }
+        else
+        {
+            RampRise = Rise;
+            Stage = EProof::Board;
+        }
+        break;
+    }
+    case EProof::Board:
+    {
+        const auto* Platform = Carrier.Get();
+        if (!Platform) return FinishDiagnostic(*Desktop, false);
+        if (Platform->GetTravelFraction() > .17 || FVector::DotProduct(Platform->GetVelocity(), Platform->GetTravelAxis()) < 40.) return;
+        const FVector Floor(Platform->GetActorLocation().X, Platform->GetActorLocation().Y, Platform->Deck->Bounds.GetBox().Max.Z);
+        if (!PlacePawn(*Pawn, Floor, Platform->GetTravelAxis().Rotation())) return FinishDiagnostic(*Desktop, false);
+        RideAnchor = Platform->GetActorLocation();
+        Stage = EProof::Ride;
+        break;
+    }
+    case EProof::Ride:
+    {
+        auto* Platform = Carrier.Get();
+        if (!Platform) return FinishDiagnostic(*Desktop, false);
+        const FVector Axis = Platform->GetTravelAxis();
+        const FVector Current = Platform->GetActorLocation();
+        RideDistance = FVector::DotProduct(Current - RideAnchor, Axis);
+        if (RideDistance < 50.) return;
+        if (Pawn->GetMovementBase() != Platform->Deck.Get()) return FinishDiagnostic(*Desktop, false);
+        const FVector Relative = Pawn->GetActorLocation() - Current;
+        if (RideDistance < 70. || BoardPosition.IsZero()) BoardPosition = Relative;
+        RiderDrift = FMath::Max(RiderDrift, FVector::Dist2D(Relative, BoardPosition));
+        if (RideDistance < 225.) return;
+        if (RiderDrift > 8. || !PlacePawn(*Pawn, RouteEnd, FRotator::ZeroRotator)) return FinishDiagnostic(*Desktop, false);
+        FActorSpawnParameters Params;
+        Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+        const double Extent = Platform->Deck->Bounds.BoxExtent.X * FMath::Abs(Axis.X)
+            + Platform->Deck->Bounds.BoxExtent.Y * FMath::Abs(Axis.Y);
+        auto* Fixture = GetWorld()->SpawnActor<AStaticMeshActor>(Current + Axis * (Extent + 100.), Axis.Rotation(), Params);
+        if (!Fixture) return FinishDiagnostic(*Desktop, false);
+        auto* Mesh = Fixture->GetStaticMeshComponent();
+        Mesh->SetMobility(EComponentMobility::Movable);
+        Mesh->SetStaticMesh(Platform->Deck->GetStaticMesh());
+        Mesh->SetCollisionProfileName(TEXT("BlockAll"));
+        Fixture->SetActorScale3D(FVector(.20, 2.8, .65));
+        Obstacle = Fixture;
+        Stage = EProof::Block;
+        break;
+    }
+    case EProof::Block:
+    {
+        const auto* Platform = Carrier.Get();
+        if (!Platform || !Obstacle.IsValid()) return FinishDiagnostic(*Desktop, false);
+        if (!Platform->IsTravelBlocked()) return;
+        if (BlockedAt < 0.)
+        {
+            BlockedAt = Now;
+            BlockPosition = Platform->GetActorLocation();
+        }
+        if (Now - BlockedAt < .35) return;
+        if (!BlockPosition.Equals(Platform->GetActorLocation(), 1.)) return FinishDiagnostic(*Desktop, false);
+        Obstacle->Destroy();
+        Stage = EProof::Resume;
+        break;
+    }
+    case EProof::Resume:
+    {
+        const auto* Platform = Carrier.Get();
+        if (!Platform) return FinishDiagnostic(*Desktop, false);
+        ResumeDistance = FVector::DotProduct(Platform->GetActorLocation() - BlockPosition, Platform->GetTravelAxis());
+        if (ResumeDistance >= 105. && !Platform->IsTravelBlocked()) FinishDiagnostic(*Desktop, true);
+        break;
+    }
+    }
+#endif
+}
+
+void AVPTraversalLabMode::FinishDiagnostic(AVPTraversalLabController& Desktop, bool bPassed)
+{
+#if !UE_BUILD_SHIPPING
+    const auto Report = MakeShared<FJsonObject>();
+    int32 Props = 0;
+    for (TActorIterator<AVPPhysicsProp> Prop(GetWorld()); Prop; ++Prop)
+        if (Prop->Body->IsSimulatingPhysics()) ++Props;
+    if (DiagnosticCapture)
+    {
+        DiagnosticCapture->SetWorldLocationAndRotation(FVector(-1750., 0., 1420.), FRotator(-23., 0., 0.));
+        DiagnosticCapture->CaptureScene();
+        const auto Frame = VPReadVisualSmokeFrame(&Desktop, DiagnosticCapture, TEXT("traversal-lab"));
+        if (Frame) Report->SetObjectField(TEXT("traversal-lab"), Frame);
+        else bPassed = false;
+    }
+    else bPassed = false;
+    Report->SetStringField(TEXT("schema"), TEXT("veilpoint-traversal-lab-v1"));
+    Report->SetBoolField(TEXT("passed"), bPassed && Props == 4);
+    Report->SetNumberField(TEXT("stage"), int32(Stage));
+    Report->SetNumberField(TEXT("stairsRiseCm"), StairsRise);
+    Report->SetNumberField(TEXT("rampRiseCm"), RampRise);
+    Report->SetNumberField(TEXT("baseTravelCm"), RideDistance);
+    Report->SetNumberField(TEXT("riderDriftCm"), RiderDrift);
+    Report->SetNumberField(TEXT("resumedAfterBlockCm"), ResumeDistance);
+    Report->SetNumberField(TEXT("movingProps"), Props);
+    VPWriteVisualSmokeReport(Report);
+    SetActorTickEnabled(false);
+    UKismetSystemLibrary::QuitGame(&Desktop, &Desktop, EQuitPreference::Quit, false);
+#endif
+}

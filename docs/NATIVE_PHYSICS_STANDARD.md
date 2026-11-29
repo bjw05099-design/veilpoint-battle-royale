@@ -51,3 +51,17 @@ after mesh scale. Use the body's Unreal linear and angular damping settings
 to tune the rate at which it settles. The diagnostic checks the actual
 centre of mass on nonuniformly scaled, rotating props and measures the effect
 of each damping setting independently of gravity and contact.
+
+The Windows Development package includes `PLAY_TRAVERSAL_LAB.cmd`. The separate
+metric course uses the same character movement and Chaos prop actors as the game.
+Walk up the seven steps on the left or take the ramp on the right to reach the
+same 112 cm elevation. Step onto the horizontal carrier at either dock. The
+carrier accelerates and brakes at the ends, holds for boarding and stops when
+its collision sweep is blocked. The two pads at the far end let you push 12 kg
+and 38 kg props over different physical materials. F6 resets the entire course.
+
+The cooked lab check walks both lane routes, verifies based movement over
+225 cm of carrier travel, holds the carrier at a temporary obstruction and
+checks automatic resumption after removal. It also renders the course and
+confirms the four movable props. Authored dimensions and surfaces are lab
+settings. The lab is cooked only with the Windows Development package.

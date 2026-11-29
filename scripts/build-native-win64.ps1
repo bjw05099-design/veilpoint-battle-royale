@@ -111,7 +111,18 @@ if ($archive.TrimEnd('\','/') -eq $nativeProject.TrimEnd('\','/') -or
 
 $cookMaps=$map
 if ($map -eq '/Game/Maps/CH01_Aden' -and $Configuration -eq 'Development') {
-    $cookMaps+='+/Game/Maps/CH01_Coast+/Game/Maps/BR_Development'
+    $lab=Join-Path $repo 'Unreal/Veilpoint/Content/Maps/TraversalLab.umap'
+    $labReceipt=Join-Path $repo 'Unreal/Veilpoint/Saved/Veilpoint/traversal-lab-receipt.json'
+    if (!(Test-Path -LiteralPath $lab -PathType Leaf) -or !(Test-Path -LiteralPath $labReceipt -PathType Leaf)) {
+        Fail 'The development package requires the editor-authored traversal lab and its receipt.'
+    }
+    $labProof=Get-Content -LiteralPath $labReceipt -Raw | ConvertFrom-Json
+    if ($labProof.schema -ne 'veilpoint-native-traversal-lab-v1' -or $labProof.map -ne '/Game/Maps/TraversalLab' -or
+        $labProof.savedReloadVerified -ne $true -or $labProof.movingProps -ne 4 -or
+        $labProof.mapSha256 -cne (Get-NativeBuildSha256 $lab) -or [int64]$labProof.mapBytes -ne (Get-Item -LiteralPath $lab).Length) {
+        Fail 'Traversal lab level differs from the editor save receipt.'
+    }
+    $cookMaps+='+/Game/Maps/CH01_Coast+/Game/Maps/BR_Development+/Game/Maps/TraversalLab'
 }
 $arguments=@(
     'BuildCookRun',
@@ -173,6 +184,14 @@ if exist "%~dp0Veilpoint\Saved\Logs" (
   pause
 )
 '@ | Set-Content -LiteralPath (Join-Path $windowsRoot 'OPEN_LOGS.cmd') -Encoding ASCII
+    if ($cookMaps -like '*/Game/Maps/TraversalLab') {
+        @'
+@echo off
+setlocal
+if not exist "%~dp0Veilpoint\Saved\Logs" mkdir "%~dp0Veilpoint\Saved\Logs"
+start "" "%~dp0Veilpoint.exe" /Game/Maps/TraversalLab -abslog="%~dp0Veilpoint\Saved\Logs\TraversalLab.log"
+'@ | Set-Content -LiteralPath (Join-Path $windowsRoot 'PLAY_TRAVERSAL_LAB.cmd') -Encoding ASCII
+    }
     [ordered]@{schema='veilpoint-packaged-build-v1';sourceSha=(git -C $repo rev-parse HEAD);map=$map;engine='5.8';humanInputVerified=$false} |
         ConvertTo-Json | Set-Content -LiteralPath (Join-Path $windowsRoot 'BUILD_INFO.json') -Encoding UTF8
 }

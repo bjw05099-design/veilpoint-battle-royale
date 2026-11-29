@@ -88,6 +88,18 @@ try {
             $failures['Window']=$_.Exception.Message
         }
         try {
+            $labProof=Join-Path $repo 'Unreal/Veilpoint/Saved/Veilpoint/traversal-lab-receipt.json'
+            Copy-Item -LiteralPath $labProof -Destination $logs
+            & (Join-Path $PSScriptRoot 'test-native-traversal-lab.ps1') -ArchiveDirectory (Join-Path $repo 'dist/native-win64') -EvidenceDirectory $logs
+            $report.traversalLabVerified=$true
+            if ($report.Contains('retainedPackagePath')) {
+                $automation=Join-Path $report.retainedPackagePath 'Veilpoint/Saved/Automation'
+                Copy-Item -LiteralPath (Join-Path $logs 'TraversalLabSmoke') -Destination $automation -Recurse
+            }
+        } catch {
+            $failures['TraversalLab']=$_.Exception.Message
+        }
+        try {
             & (Join-Path $PSScriptRoot 'test-native-br-lobby.ps1') -ArchiveDirectory (Join-Path $repo 'dist/native-win64') -EvidenceDirectory $logs
             $report.brLocalNetworkVerified=$true
             $report.brDepartureVerified=$true
@@ -103,6 +115,8 @@ try {
                 'PACKAGED_ADEN_PASSED_COAST_OR_RETENTION_FAILED'
             } elseif ($failures.Contains('Window')) {
                 'PACKAGED_WINDOW_SMOKE_FAILED'
+            } elseif ($failures.Contains('TraversalLab')) {
+                'PACKAGED_TRAVERSAL_LAB_SMOKE_FAILED'
             } else {
                 'PACKAGED_BR_NETWORK_SMOKE_FAILED'
             }
