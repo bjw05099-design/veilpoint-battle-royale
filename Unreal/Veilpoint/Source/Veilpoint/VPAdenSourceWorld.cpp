@@ -1102,6 +1102,9 @@ FVPAdenTerrainCheck AVPAdenSourceWorld::VerifyTerrainSectors() const
                 {
                     ++Result.CollisionHits;
                     Result.MaxCollisionError = FMath::Max(Result.MaxCollisionError, FMath::Abs(Hit.ImpactPoint.Z - Surface.Z));
+                    const double StoneWeight = GetStoneStepWeight(Hit);
+                    Result.MinStoneStepWeight = FMath::Min(Result.MinStoneStepWeight, StoneWeight);
+                    Result.MaxStoneStepWeight = FMath::Max(Result.MaxStoneStepWeight, StoneWeight);
                 }
             }
         }
@@ -1500,7 +1503,13 @@ bool AVPAdenSourceWorld::IsRescueBarrierBlocking(int32 Slot) const
 
 USoundBase* AVPAdenSourceWorld::GetWindSound() const { return WindSound.Get(); }
 USoundBase* AVPAdenSourceWorld::GetDossierSound() const { return DossierSound.Get(); }
-USoundBase* AVPAdenSourceWorld::GetStepSound(int32 Index) const
+USoundBase* AVPAdenSourceWorld::GetStepSound(int32 Index, bool bStone) const
 {
-    return StepSounds.IsValidIndex(Index) ? StepSounds[Index].Get() : nullptr;
+    const auto& Sounds = bStone ? StoneStepSounds : StepSounds;
+    return Sounds.IsValidIndex(Index) ? Sounds[Index].Get() : nullptr;
+}
+
+double AVPAdenSourceWorld::GetStoneStepWeight(const FHitResult& Hit) const
+{
+    return IsPlayableGround(Hit) ? VPAdenTerrainSurface::RockWeight(Hit.ImpactNormal.Z) : 0.;
 }

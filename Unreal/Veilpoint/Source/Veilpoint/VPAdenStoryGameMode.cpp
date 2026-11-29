@@ -31,6 +31,7 @@
 #include "Kismet/KismetSystemLibrary.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Sound/SoundBase.h"
 #include "TimerManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogVPAdenStory, Log, All);
@@ -1103,6 +1104,17 @@ void AVPAdenStoryGameMode::RunDiagnostic()
         Report->SetNumberField(TEXT("regionalPlayableBorderVertices"), Backdrop.PlayableBorderVertices);
         Report->SetNumberField(TEXT("regionalGridFitErrorCm"), Backdrop.GridFitErrorCm);
         const auto Terrain = Source->VerifyTerrainSectors();
+        bool bStepClips = true;
+        for (int32 I = 0; I < 3; ++I)
+        {
+            const auto* Soil = Source->GetStepSound(I);
+            const auto* Stone = Source->GetStepSound(I, true);
+            bStepClips &= Soil && Stone && Soil != Stone
+                && Stone->GetName() == FString::Printf(TEXT("SW_AdenStoneFoot%d"), I + 1);
+        }
+        Report->SetBoolField(TEXT("adenStoneStepClipsStaged"), bStepClips);
+        Report->SetNumberField(TEXT("adenMinStoneStepWeight"), Terrain.MinStoneStepWeight);
+        Report->SetNumberField(TEXT("adenMaxStoneStepWeight"), Terrain.MaxStoneStepWeight);
         Report->SetNumberField(TEXT("terrainRenderSectors"), Terrain.Sectors);
         Report->SetNumberField(TEXT("terrainRenderTriangles"), Terrain.Triangles);
         Report->SetNumberField(TEXT("terrainSharedEdges"), Terrain.SharedEdges);

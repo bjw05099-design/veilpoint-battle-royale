@@ -36,6 +36,27 @@ def create(destination: Path):
             foot.append(contact * (thump + low * .48) + (white - low) * .12 * grain)
         write(destination / f"SW_AdenFoot{index + 1}.wav", foot)
 
+    for index in range(3):
+        rng = random.Random(6152 + index)
+        stone = []
+        smoothed = 0.
+        previous = 0.
+        grit = [(rng.uniform(.019, .075), rng.uniform(420, 1370), rng.uniform(.06, .18)) for _ in range(5)]
+        for frame in range(int(RATE * .24)):
+            t = frame / RATE
+            white = rng.uniform(-1., 1.)
+            smoothed = .76 * smoothed + .24 * white
+            onset = min(1., t * 480.) * math.exp(-t * (46. + index * 4.))
+            contact = onset * (.24 * math.sin(math.tau * (112. + index * 15.) * t)
+                               + .18 * smoothed + .09 * (white - previous))
+            previous = white
+            for start, frequency, strength in grit:
+                dt = t - start
+                if dt >= 0.:
+                    contact += strength * math.sin(math.tau * frequency * dt) * math.exp(-dt * 118.)
+            stone.append(contact * min(1., (.24 - t) * 100.))
+        write(destination / f"SW_AdenStoneFoot{index + 1}.wav", stone)
+
     chime = []
     for i in range(int(RATE * .32)):
         t = i / RATE

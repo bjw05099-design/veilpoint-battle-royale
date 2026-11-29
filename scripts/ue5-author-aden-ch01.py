@@ -227,6 +227,7 @@ def import_field_audio():
     generator = runpy.run_path(str(Path(__file__).with_name("build-aden-story-audio.py")))
     generator["create"](samples)
     names = ["SW_AdenStreetWind", "SW_AdenFoot1", "SW_AdenFoot2", "SW_AdenFoot3", "SW_AdenDossierCue"]
+    names.extend(f"SW_AdenStoneFoot{index}" for index in range(1, 4))
     return import_sounds(samples, names, "/Game/Audio/Aden")
 
 
@@ -411,6 +412,7 @@ def author_aden_ch01(configure_daylight, verify_saved_daylight):
     source.set_editor_property("wind_sound", ambience)
     source.set_editor_property("step_sounds", cues[:3])
     source.set_editor_property("dossier_sound", cues[3])
+    source.set_editor_property("stone_step_sounds", cues[4:])
     source.set_editor_property("prologue_voice", voice)
     source.set_editor_property("prologue_beds", beds)
     for prop, texture in {**atlas, **ground_detail}.items():
@@ -450,6 +452,9 @@ def author_aden_ch01(configure_daylight, verify_saved_daylight):
         raise RuntimeError("Reloaded map lost the packed Aden prop finish texture")
     if not station.get_editor_property("wind_sound") or not station.get_editor_property("dossier_sound")             or len(station.get_editor_property("step_sounds")) != 3:
         raise RuntimeError("Reloaded map lost field audio references")
+    saved_stone = station.get_editor_property("stone_step_sounds")
+    if [clip.get_path_name() for clip in saved_stone if clip] != [clip.get_path_name() for clip in cues[4:]]:
+        raise RuntimeError("Reloaded map lost stone footstep clips")
     for prop, expected in (("prologue_voice", voice), ("prologue_beds", beds)):
         observed = station.get_editor_property(prop)
         if [sound.get_path_name() for sound in observed if sound] != [sound.get_path_name() for sound in expected]:
@@ -466,7 +471,7 @@ def author_aden_ch01(configure_daylight, verify_saved_daylight):
                "sourceActorCount": len(reloaded), "atlasTextureCount": len(atlas), "groundDetailTextures": len(ground_detail),
                "terrainMaterialsSaved": True,
                "propFinishSaved": True,
-               "fieldAudioCount": 5,
+               "fieldAudioCount": 8,
                "prologueVoiceCount": len(voice), "prologueBedCount": len(beds),
                "fieldStationSaved": True, "savedReloadVerified": True, "daylight": daylight}
     saved = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_saved_dir())
