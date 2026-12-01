@@ -214,20 +214,40 @@ def connect_metric_paving(material, tint, paving, wet):
             result.set_editor_property(key, value)
         return result
 
-    xy = node(unreal.MaterialExpressionComponentMask, r=True, g=True, b=False, a=False)
-    coordinates = node(unreal.MaterialExpressionMultiply, const_b=1. / 160.)
+    position = node(unreal.MaterialExpressionWorldPosition)
+    normal = node(unreal.MaterialExpressionPixelNormalWS)
+    projection_inputs = []
+    for name in ("Position", "SurfaceNormal"):
+        custom_input = unreal.CustomInput()
+        custom_input.set_editor_property("input_name", name)
+        projection_inputs.append(custom_input)
+    # A single packed sample supplies colour and roughness. Project onto the
+    # plane facing the surface so risers get vertical detail and flat paving
+    # keeps a continuous 160 cm repeat across adjoining meshes.
+    coordinates = node(
+        unreal.MaterialExpressionCustom,
+        description="Paving projection in world centimetres",
+        output_type=unreal.CustomMaterialOutputType.CMOT_FLOAT2,
+        inputs=projection_inputs,
+        code="""float3 facing = abs(SurfaceNormal);
+float2 surfaceUV = Position.xy;
+if (facing.z < max(facing.x, facing.y))
+    surfaceUV = facing.x >= facing.y ? Position.yz : Position.xz;
+return surfaceUV / 160.0;""",
+    )
     sample = node(unreal.MaterialExpressionTextureSampleParameter2D, parameter_name="PavingDetail",
                   sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_MASKS, texture=paving)
     grain = node(unreal.MaterialExpressionLinearInterpolate, const_a=.79, const_b=1.21)
     colour = node(unreal.MaterialExpressionMultiply)
     roughness = node(unreal.MaterialExpressionLinearInterpolate, const_a=.79, const_b=.98)
-    inputs = ((node(unreal.MaterialExpressionWorldPosition), "", xy, ""), (xy, "", coordinates, "A"),
+    inputs = ((position, "", coordinates, "Position"), (normal, "", coordinates, "SurfaceNormal"),
               (coordinates, "", sample, ""), (sample, "R", grain, "Alpha"), (grain, "", colour, "A"),
               (tint, "", colour, "B"), (sample, "G", roughness, "Alpha"))
     if not all(graph.connect_material_expressions(*entry) for entry in inputs):
         raise RuntimeError("Could not connect the metric paving detail")
     if wet:
-        # Feather the same rectangle used by the native footing rule.
+        # The damp patch follows the ground footprint in world XY.
+        xy = node(unreal.MaterialExpressionComponentMask, r=True, g=True, b=False, a=False)
         centre = node(unreal.MaterialExpressionConstant2Vector, r=WET_APRON_CENTRE[0], g=WET_APRON_CENTRE[1])
         half_size = node(unreal.MaterialExpressionConstant2Vector, r=WET_APRON_HALF_SIZE[0], g=WET_APRON_HALF_SIZE[1])
         centre_delta = node(unreal.MaterialExpressionSubtract)
@@ -242,7 +262,7 @@ def connect_metric_paving(material, tint, paving, wet):
         wet_rough = node(unreal.MaterialExpressionLinearInterpolate, const_a=.20, const_b=.44)
         wet_colour = node(unreal.MaterialExpressionLinearInterpolate)
         result_rough = node(unreal.MaterialExpressionLinearInterpolate)
-        inputs = ((xy, "", centre_delta, "A"), (centre, "", centre_delta, "B"),
+        inputs = ((position, "", xy, ""), (xy, "", centre_delta, "A"), (centre, "", centre_delta, "B"),
                   (centre_delta, "", absolute, ""), (half_size, "", distance, "A"), (absolute, "", distance, "B"),
                   (distance, "", x, ""), (distance, "", y, ""), (x, "", edge, "A"), (y, "", edge, "B"),
                   (edge, "", fade, "A"), (fade, "", weight, ""), (colour, "", dark, "A"),

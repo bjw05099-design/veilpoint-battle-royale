@@ -59,7 +59,10 @@ over the slab blends the authored dry and wet grip and speed values. The
 diagnostic samples the center, edge, dry side and airborne state.
 The Coast level renders an opaque damp finish over that same apron footprint.
 It blends into the surrounding paving at the edge and shares its fine-grain
-texture. The diagnostic verifies the render surface has no collision and runs
+texture. The paving material projects its 160 cm detail tile along the dominant
+surface axis. Horizontal slabs share aligned grain across mesh boundaries, and
+stair risers sample along the vertical face. The damp blend still follows the
+world-space ground footprint. The diagnostic verifies the render surface has no collision and runs
 Unreal's braking solver at an equal starting speed over both conditions.
 
 `VPPhysicsProp` is a reusable Chaos rigid body for level props with a static
