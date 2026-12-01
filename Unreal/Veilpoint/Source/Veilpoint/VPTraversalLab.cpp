@@ -15,6 +15,7 @@
 #include "Engine/Texture2D.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerInput.h"
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
@@ -51,8 +52,16 @@ void AVPTraversalLabController::SetupInputComponent()
     Super::SetupInputComponent();
     InputComponent->BindKey(EKeys::F6, IE_Pressed, this, &AVPTraversalLabController::ResetCourse);
     InputComponent->BindKey(EKeys::F, IE_Pressed, this, &AVPTraversalLabController::OnPracticePush);
-    const FKey Keys[] = {EKeys::F1, EKeys::F2, EKeys::F3, EKeys::F4, EKeys::F5};
+    const FKey Keys[] = {EKeys::F1, EKeys::F2, EKeys::F3, EKeys::F4, EKeys::F10};
     static_assert(UE_ARRAY_COUNT(Keys) == UE_ARRAY_COUNT(CourseStarts));
+    if (PlayerInput)
+    {
+        // The inherited development bindings execute alongside the course shortcuts.
+        PlayerInput->DebugExecBindings.RemoveAll([&Keys](const FKeyBind& Binding)
+        {
+            return Binding.Command.StartsWith(TEXT("viewmode ")) && MakeArrayView(Keys).Contains(Binding.Key);
+        });
+    }
     for (int32 I = 0; I < int32(UE_ARRAY_COUNT(Keys)); ++I)
     {
         FInputKeyBinding Binding(FInputChord(Keys[I]), IE_Pressed);
@@ -144,7 +153,7 @@ void AVPTraversalLabHUD::DrawHUD()
     const FLinearColor Accent(.93f, .72f, .28f);
     DrawRect(FLinearColor(.018f, .029f, .042f, .92f), 20.f * Scale, 20.f * Scale, 515.f * Scale, 142.f * Scale);
     DrawText(TEXT("TRAVERSAL LAB"), Accent, 35.f * Scale, 31.f * Scale, nullptr, 1.3f * Scale);
-    DrawText(TEXT("F1 Stairs   F2 Ramp   F3 Carrier   F4 Crates   F5 Jump lane"), Ink,
+    DrawText(TEXT("F1 Stairs   F2 Ramp   F3 Carrier   F4 Crates   F10 Jump lane"), Ink,
         35.f * Scale, 62.f * Scale, nullptr, Scale);
     const auto* Movement = Pawn->GetCharacterMovement();
     const auto* Base = Cast<UPrimitiveComponent>(Pawn->GetMovementBaseObject());

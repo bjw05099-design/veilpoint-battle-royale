@@ -83,8 +83,8 @@ its collision sweep is blocked. The two pads at the far end let you push 12 kg
 and 38 kg props over different physical materials. Look at a nearby crate and
 press F to compare two seconds of measured travel and peak speed under the same
 in-game push. F6 resets the entire course.
-F1 through F5 put the player at the stairs, ramp, boarding dock, crate pad or
-flat jump lane. The treads and ramp use the shared metric paving finish.
+F1 through F4 put the player at the stairs, ramp, boarding dock or crate pad.
+F10 goes to the flat jump lane. The treads and ramp use the shared metric paving finish.
 The stair nosings, ramp edges and runway markings have collision disabled.
 The centre marker highlights a nearby unobstructed crate when F can push it.
 Space jumps from a standing position. On landing, the first-person view dips
