@@ -115,12 +115,36 @@ inline void AdvanceMotion(FMotion& Motion, double GroundSpeed, double LateralSpe
     Motion.Air += (double(Falling) - Motion.Air) * Weight;
 }
 
-inline FPose Pose(double ReloadPhase, bool Empty, double SprintBlend, double ShotPulse)
+struct FShotProfile
 {
-    const double Kick = 2. * std::clamp(ShotPulse, 0., 1.);
+    double Slide, Pitch, ActionTravel, SettleSeconds;
+};
+
+// Values describe only the first-person model animation in VEILPOINT.
+inline constexpr FShotProfile M4A1Shot{1.8, 1.5, 2., .18};
+inline constexpr FShotProfile AKMShot{2.4, 2.1, 2.5, .24};
+
+struct FShotPose
+{
+    double Slide, Pitch, ActionTravel;
+};
+
+inline FShotPose ShotPose(const FShotProfile& Profile, double Age)
+{
+    if (Age < 0. || Age >= Profile.SettleSeconds) return {};
+    const double Phase = Age / Profile.SettleSeconds;
+    const double Kick = 1. - Ramp(Phase, 0., .64);
+    const double FollowThrough = Ramp(Phase, .48, .73) - Ramp(Phase, .73, 1.);
+    const double Weight = Kick - .12 * FollowThrough;
+    return {Profile.Slide * Weight, Profile.Pitch * Weight,
+        Profile.ActionTravel * (1. - Ramp(Phase, .06, .43))};
+}
+
+inline FPose Pose(double ReloadPhase, bool Empty, double SprintBlend)
+{
     const double Sprint = std::clamp(SprintBlend, 0., 1.);
     if (ReloadPhase < 0.)
-        return {9. * Sprint, -11. * Sprint, 0., Kick};
+        return {9. * Sprint, -11. * Sprint, 0., 0.};
 
     const double Lower = Ramp(ReloadPhase, 0., .22) - Ramp(ReloadPhase, .80, 1.);
     const double MagDrop = Ramp(ReloadPhase, .22, .42) - Ramp(ReloadPhase, .52, .68);

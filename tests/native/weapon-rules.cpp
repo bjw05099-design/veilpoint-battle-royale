@@ -291,19 +291,35 @@ int main()
     static_assert(MovingCueReady(true, 7., false, 0.));
 
     using VPWeaponView::Pose;
-    assert(Pose(-1., false, 0., 0.).Lower == 0.);
-    assert(Pose(-1., false, .5, 0.).Lower == 4.5);
-    assert(Pose(-1., false, 1., 0.).Lower == 9.);
-    assert(Pose(-1., false, .5, 1.).BoltPull > 0.);
-    assert(Pose(0., false, .5, 0.).Lower == Pose(-1., false, .5, 0.).Lower);
-    assert(Pose(0., false, .5, 0.).Roll == Pose(-1., false, .5, 0.).Roll);
-    assert(Pose(0., false, 0., 0.).MagazineDrop == 0.);
-    assert(Pose(.45, false, 0., 0.).MagazineDrop > 10.);
-    assert(Pose(.76, false, 0., 0.).BoltPull == 0.);
-    assert(Pose(.76, true, 0., 0.).BoltPull == 4.);
-    assert(Pose(1., true, 0., 0.).Lower == 0.);
-    assert(Pose(1., true, 0., 0.).MagazineDrop == 0.);
-    assert(Pose(1., true, 0., 0.).BoltPull == 0.);
+    assert(Pose(-1., false, 0.).Lower == 0.);
+    assert(Pose(-1., false, .5).Lower == 4.5);
+    assert(Pose(-1., false, 1.).Lower == 9.);
+    assert(Pose(-1., false, .5).BoltPull == 0.);
+    assert(Pose(0., false, .5).Lower == Pose(-1., false, .5).Lower);
+    assert(Pose(0., false, .5).Roll == Pose(-1., false, .5).Roll);
+    assert(Pose(0., false, 0.).MagazineDrop == 0.);
+    assert(Pose(.45, false, 0.).MagazineDrop > 10.);
+    assert(Pose(.76, false, 0.).BoltPull == 0.);
+    assert(Pose(.76, true, 0.).BoltPull == 4.);
+    assert(Pose(1., true, 0.).Lower == 0.);
+    assert(Pose(1., true, 0.).MagazineDrop == 0.);
+    assert(Pose(1., true, 0.).BoltPull == 0.);
+
+    using VPWeaponView::AKMShot;
+    using VPWeaponView::M4A1Shot;
+    using VPWeaponView::ShotPose;
+    assert(ShotPose(AKMShot, 0.).Slide > ShotPose(M4A1Shot, 0.).Slide);
+    assert(ShotPose(AKMShot, 0.).Pitch > ShotPose(M4A1Shot, 0.).Pitch);
+    assert(ShotPose(AKMShot, .20).Slide < 0. && ShotPose(M4A1Shot, .20).Slide == 0.);
+    for (const auto& Profile : {M4A1Shot, AKMShot})
+    {
+        assert(ShotPose(Profile, -.01).ActionTravel == 0.);
+        assert(ShotPose(Profile, 0.).ActionTravel == Profile.ActionTravel);
+        assert(ShotPose(Profile, Profile.SettleSeconds * .50).ActionTravel == 0.);
+        assert(ShotPose(Profile, Profile.SettleSeconds * .73).Slide < 0.);
+        const auto Rest = ShotPose(Profile, Profile.SettleSeconds);
+        assert(Rest.Slide == 0. && Rest.Pitch == 0. && Rest.ActionTravel == 0.);
+    }
 
     using VPWeaponView::Approach;
     using VPWeaponView::EquipWeight;

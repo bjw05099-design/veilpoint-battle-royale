@@ -108,7 +108,9 @@ Write-Host '[VEILPOINT] Running documented UnrealEditor-Cmd.exe ExecutePythonScr
 $before=$ErrorActionPreference
 $ErrorActionPreference='Continue'
 try {
-    & $editor $project "-ExecutePythonScript=`"$author`"" '-Unattended' '-NoSplash' '-NoSound' '-stdout' '-FullStdOutLogOutput' 2>&1 |
+    # Unreal parses backslash-u sequences in this command line argument.
+    $authorArgument=$author.Replace('\','/')
+    & $editor $project "-ExecutePythonScript=`"$authorArgument`"" '-Unattended' '-NoSplash' '-NoSound' '-stdout' '-FullStdOutLogOutput' 2>&1 |
         Tee-Object -FilePath $authorLog
     $editorExit=$LASTEXITCODE
 }

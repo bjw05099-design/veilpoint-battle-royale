@@ -15,6 +15,7 @@
 #include "Engine/Texture2D.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerInput.h"
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
@@ -24,7 +25,8 @@
 
 namespace
 {
-const FName CourseStarts[] = {TEXT("LabStairStart"), TEXT("LabRampStart"), TEXT("LabCarrierDock"), TEXT("LabCrateStation")};
+const FName CourseStarts[] = {TEXT("LabStairStart"), TEXT("LabRampStart"), TEXT("LabCarrierDock"),
+    TEXT("LabCrateStation"), TEXT("LabRunwayStart")};
 
 const ATargetPoint* FindCourseMarker(UWorld* World, FName Tag)
 {
@@ -50,7 +52,16 @@ void AVPTraversalLabController::SetupInputComponent()
     Super::SetupInputComponent();
     InputComponent->BindKey(EKeys::F6, IE_Pressed, this, &AVPTraversalLabController::ResetCourse);
     InputComponent->BindKey(EKeys::F, IE_Pressed, this, &AVPTraversalLabController::OnPracticePush);
-    const FKey Keys[] = {EKeys::F1, EKeys::F2, EKeys::F3, EKeys::F4};
+    const FKey Keys[] = {EKeys::F1, EKeys::F2, EKeys::F3, EKeys::F4, EKeys::F10};
+    static_assert(UE_ARRAY_COUNT(Keys) == UE_ARRAY_COUNT(CourseStarts));
+    if (PlayerInput)
+    {
+        // The inherited development bindings execute alongside the course shortcuts.
+        PlayerInput->DebugExecBindings.RemoveAll([&Keys](const FKeyBind& Binding)
+        {
+            return Binding.Command.StartsWith(TEXT("viewmode ")) && MakeArrayView(Keys).Contains(Binding.Key);
+        });
+    }
     for (int32 I = 0; I < int32(UE_ARRAY_COUNT(Keys)); ++I)
     {
         FInputKeyBinding Binding(FInputChord(Keys[I]), IE_Pressed);
@@ -140,9 +151,9 @@ void AVPTraversalLabHUD::DrawHUD()
     const float Scale = FMath::Clamp(Canvas->ClipX / 1280.f, .72f, 1.35f);
     const FLinearColor Ink(.85f, .93f, .93f);
     const FLinearColor Accent(.93f, .72f, .28f);
-    DrawRect(FLinearColor(.018f, .029f, .042f, .92f), 20.f * Scale, 20.f * Scale, 455.f * Scale, 142.f * Scale);
+    DrawRect(FLinearColor(.018f, .029f, .042f, .92f), 20.f * Scale, 20.f * Scale, 515.f * Scale, 142.f * Scale);
     DrawText(TEXT("TRAVERSAL LAB"), Accent, 35.f * Scale, 31.f * Scale, nullptr, 1.3f * Scale);
-    DrawText(TEXT("F1 Stairs   F2 Ramp   F3 Carrier   F4 Crates"), Ink,
+    DrawText(TEXT("F1 Stairs   F2 Ramp   F3 Carrier   F4 Crates   F10 Jump lane"), Ink,
         35.f * Scale, 62.f * Scale, nullptr, Scale);
     const auto* Movement = Pawn->GetCharacterMovement();
     const auto* Base = Cast<UPrimitiveComponent>(Pawn->GetMovementBaseObject());
@@ -202,6 +213,13 @@ bool AVPTraversalLabMode::StartRoute(AVPCharacter& Pawn, FName Start, FName End)
     return PlacePawn(Pawn, RouteStart, (RouteEnd - RouteStart).GetSafeNormal2D().Rotation());
 }
 
+void AVPTraversalLabMode::OnRunwayLanding(const FHitResult&)
+{
+    if (Stage != EProof::RunningJump) return;
+    if (const auto* Player = GetWorld()->GetFirstPlayerController())
+        if (const APawn* Pawn = Player->GetPawn()) RunwayContact = Pawn->GetActorLocation();
+}
+
 void AVPTraversalLabMode::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
@@ -227,7 +245,8 @@ void AVPTraversalLabMode::Tick(float DeltaSeconds)
             if (Marker && Desktop->GoToCourse(Tag) && FVector::Dist2D(Pawn->GetActorLocation(), Marker->GetActorLocation()) < 1.)
                 ++VerifiedCourseStarts;
         }
-        if (VerifiedCourseStarts != int32(UE_ARRAY_COUNT(CourseStarts)) || !Desktop->CanPushPracticeProp())
+        if (VerifiedCourseStarts != int32(UE_ARRAY_COUNT(CourseStarts))
+            || !Desktop->GoToCourse(TEXT("LabCrateStation")) || !Desktop->CanPushPracticeProp())
             return FinishDiagnostic(*Desktop, false);
         if (!DiagnosticCapture || !Carrier.IsValid() || !StartRoute(*Pawn, TEXT("LabStairStart"), TEXT("LabStairEnd")))
             return FinishDiagnostic(*Desktop, false);
@@ -310,6 +329,50 @@ void AVPTraversalLabMode::Tick(float DeltaSeconds)
         if (Now < JumpLandedAt + .4) break;
         if (JumpApexCm < 65. || JumpApexCm > 125. || LandingDipCm < .40 || LandingDipCm > 3.01 || FMath::Abs(Dip) > .05)
             return FinishDiagnostic(*Desktop, false);
+        Pawn->StopJumping();
+        if (!Desktop->GoToCourse(TEXT("LabRunwayStart"))) return FinishDiagnostic(*Desktop, false);
+        Stage = EProof::Runup;
+        break;
+    }
+    case EProof::Runup:
+    {
+        if (!Pawn->GetCharacterMovement()->IsMovingOnGround()) break;
+        Pawn->AddMovementInput(FVector::ForwardVector);
+        if (Pawn->GetActorLocation().X < -1410.) break;
+        RunningJumpStart = Pawn->GetActorLocation();
+        RunningJumpAt = Now;
+        JumpStepCount = Pawn->GetFootstepSequence();
+        Pawn->LandedDelegate.AddDynamic(this, &AVPTraversalLabMode::OnRunwayLanding);
+        Pawn->Jump();
+        Stage = EProof::RunningJump;
+        break;
+    }
+    case EProof::RunningJump:
+    {
+        const auto* Movement = Pawn->GetCharacterMovement();
+        const FVector Location = Pawn->GetActorLocation();
+        FMinimalViewInfo View;
+        Pawn->CalcCamera(0.f, View);
+        RunwayFrames.Add({Now - RunningJumpAt, Location.X, Location.Z,
+            View.Location.Z - Pawn->BodyCamera->GetComponentLocation().Z,
+            Pawn->GetFootstepProgress(), Movement->IsMovingOnGround()});
+        if (Movement->IsFalling())
+        {
+            if (Pawn->GetFootstepSequence() != JumpStepCount || Pawn->GetFootstepProgress() != 0.)
+                return FinishDiagnostic(*Desktop, false);
+            Pawn->AddMovementInput(FVector::ForwardVector);
+            break;
+        }
+        if (!RunwayContact.IsSet() || !Movement->IsMovingOnGround()) break;
+        Pawn->LandedDelegate.RemoveDynamic(this, &AVPTraversalLabMode::OnRunwayLanding);
+        RunningJumpTravel = FVector::Dist2D(RunningJumpStart, *RunwayContact);
+        LandingGroundTravel = FVector::Dist2D(Location, *RunwayContact);
+        LandingCadenceTravel = Pawn->GetFootstepProgress() * VPFooting::StepLengthCm(false, false);
+        bRunningLandingVerified = RunningJumpTravel > 250. && Pawn->GetFootstepSequence() == JumpStepCount
+            && FMath::IsNearlyEqual(LandingCadenceTravel, LandingGroundTravel, .05);
+        if (!bRunningLandingVerified) return FinishDiagnostic(*Desktop, false);
+        Pawn->StopJumping();
+        Pawn->GetCharacterMovement()->StopMovementImmediately();
         Stage = EProof::Board;
         break;
     }
@@ -321,6 +384,7 @@ void AVPTraversalLabMode::Tick(float DeltaSeconds)
         const FVector Floor(Platform->GetActorLocation().X, Platform->GetActorLocation().Y, Platform->Deck->Bounds.GetBox().Max.Z);
         if (!PlacePawn(*Pawn, Floor, Platform->GetTravelAxis().Rotation())) return FinishDiagnostic(*Desktop, false);
         RideAnchor = Platform->GetActorLocation();
+        BoardStepCount = Pawn->GetFootstepSequence();
         Stage = EProof::Ride;
         break;
     }
@@ -337,7 +401,9 @@ void AVPTraversalLabMode::Tick(float DeltaSeconds)
         if (RideDistance < 70. || BoardPosition.IsZero()) BoardPosition = Relative;
         RiderDrift = FMath::Max(RiderDrift, FVector::Dist2D(Relative, BoardPosition));
         if (RideDistance < 225.) return;
-        if (RiderDrift > 8. || !PlacePawn(*Pawn, RouteEnd, FRotator::ZeroRotator)) return FinishDiagnostic(*Desktop, false);
+        bRiderCadenceVerified = Pawn->GetFootstepSequence() == BoardStepCount && Pawn->GetFootstepProgress() < .01;
+        if (!bRiderCadenceVerified || RiderDrift > 8. || !PlacePawn(*Pawn, RouteEnd, FRotator::ZeroRotator))
+            return FinishDiagnostic(*Desktop, false);
         FActorSpawnParameters Params;
         Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
         const double Extent = Platform->Deck->Bounds.BoxExtent.X * FMath::Abs(Axis.X)
@@ -364,7 +430,8 @@ void AVPTraversalLabMode::Tick(float DeltaSeconds)
             BlockPosition = Platform->GetActorLocation();
         }
         if (Now - BlockedAt < .35) return;
-        if (!BlockPosition.Equals(Platform->GetActorLocation(), 1.)) return FinishDiagnostic(*Desktop, false);
+        if (!BlockPosition.Equals(Platform->GetActorLocation(), 1.) || !Platform->GetVelocity().IsNearlyZero())
+            return FinishDiagnostic(*Desktop, false);
         Obstacle->Destroy();
         Stage = EProof::Resume;
         break;
@@ -490,6 +557,11 @@ void AVPTraversalLabMode::FinishDiagnostic(AVPTraversalLabController& Desktop, b
         const auto Detail = VPReadVisualSmokeFrame(&Desktop, DiagnosticCapture, TEXT("lab-paving-detail"));
         if (Detail) Report->SetObjectField(TEXT("lab-paving-detail"), Detail);
         else bPassed = false;
+        DiagnosticCapture->SetWorldLocationAndRotation(FVector(-900., -635., 190.), FRotator(-15., 0., 0.));
+        DiagnosticCapture->CaptureScene();
+        const auto Treads = VPReadVisualSmokeFrame(&Desktop, DiagnosticCapture, TEXT("lab-stair-treads"));
+        if (Treads) Report->SetObjectField(TEXT("lab-stair-treads"), Treads);
+        else bPassed = false;
     }
     else bPassed = false;
     Report->SetStringField(TEXT("schema"), TEXT("veilpoint-traversal-lab-v1"));
@@ -501,11 +573,29 @@ void AVPTraversalLabMode::FinishDiagnostic(AVPTraversalLabController& Desktop, b
     Report->SetNumberField(TEXT("rampRiseCm"), RampRise);
     Report->SetNumberField(TEXT("jumpApexCm"), JumpApexCm);
     Report->SetNumberField(TEXT("landingDipCm"), LandingDipCm);
+    Report->SetBoolField(TEXT("runningLandingCadenceVerified"), bRunningLandingVerified);
+    Report->SetNumberField(TEXT("runningJumpTravelCm"), RunningJumpTravel);
+    Report->SetNumberField(TEXT("landingGroundTravelCm"), LandingGroundTravel);
+    Report->SetNumberField(TEXT("landingCadenceTravelCm"), LandingCadenceTravel);
+    TArray<TSharedPtr<FJsonValue>> Frames;
+    for (const auto& Sample : RunwayFrames)
+    {
+        const auto Frame = MakeShared<FJsonObject>();
+        Frame->SetNumberField(TEXT("seconds"), Sample.TimeSeconds);
+        Frame->SetNumberField(TEXT("xCm"), Sample.X);
+        Frame->SetNumberField(TEXT("zCm"), Sample.Z);
+        Frame->SetNumberField(TEXT("cameraOffsetCm"), Sample.CameraOffset);
+        Frame->SetNumberField(TEXT("contactProgress"), Sample.ContactProgress);
+        Frame->SetBoolField(TEXT("grounded"), Sample.bGrounded);
+        Frames.Add(MakeShared<FJsonValueObject>(Frame));
+    }
+    Report->SetArrayField(TEXT("runningJumpFrames"), Frames);
     Report->SetNumberField(TEXT("crouchEntryPopCm"), CrouchEntryPopCm);
     Report->SetNumberField(TEXT("crouchExitPopCm"), CrouchExitPopCm);
     Report->SetBoolField(TEXT("firstPersonAnchorVerified"), bFirstPersonAnchorVerified);
     Report->SetNumberField(TEXT("baseTravelCm"), RideDistance);
     Report->SetNumberField(TEXT("riderDriftCm"), RiderDrift);
+    Report->SetBoolField(TEXT("riderCadenceVerified"), bRiderCadenceVerified);
     Report->SetNumberField(TEXT("resumedAfterBlockCm"), ResumeDistance);
     Report->SetNumberField(TEXT("movingProps"), Props);
     Report->SetNumberField(TEXT("practiceTrials"), PracticeIndex);

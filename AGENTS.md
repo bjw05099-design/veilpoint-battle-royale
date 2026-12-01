@@ -50,6 +50,10 @@
   screenshots and motion captures for visual changes, representative Unreal
   movement and collision checks for physics, and frame measurements for
   rendering performance changes. Record the scope each check actually covers.
+- When the Windows desktop is available, open the affected level in Unreal
+  Editor and inspect or play it with mouse and keyboard. Check the affected
+  player controls again in the standalone Win64 build. Record direct viewport
+  observations alongside the automated build and runtime evidence.
 - Map implementation covers playable Unreal levels, sourced terrain and
   geometry, traversal and collision. Pause development on the field map,
   regional atlas, minimap and their controls, pins and display layers until

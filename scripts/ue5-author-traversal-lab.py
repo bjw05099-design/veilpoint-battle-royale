@@ -73,7 +73,7 @@ def author_traversal_lab(configure_daylight, verify_saved_daylight, verify_colli
         if surface:
             component.set_phys_material_override(surface)
         if actor_class is None:
-            authored[name] = (solid, dimensions)
+            authored[name] = (solid, dimensions, finish)
         return actor
 
     block("Lab_Foundation", (0, 0, -25), (4400, 2920, 50), "slab")
@@ -94,21 +94,35 @@ def author_traversal_lab(configure_daylight, verify_saved_daylight, verify_colli
     stairs_y, ramp_y = -635., 635.
     for step in range(1, 8):
         height = 16. * step
-        block(f"Lab_Stair_{step}", (-570. + (step - .5) * 44., stairs_y, height * .5),
-              (44., 380., height), "course" if step % 2 else "wall")
-    block("Lab_StairLanding", (114., stairs_y, 56.), (752., 380., 112.), "wall")
+        nose_x = -570. + (step - 1) * 44.
+        block(f"Lab_Stair_{step}", (nose_x + 22., stairs_y, height * .5),
+              (44., 380., height), "slab")
+        block(f"Lab_Stair_Nosing_{step}", (nose_x + 4., stairs_y, height + .2),
+              (8., 376., .3), "course", solid=False)
+    block("Lab_StairLanding", (114., stairs_y, 56.), (752., 380., 112.), "slab")
     low_x, high_x, rise, thickness = -720., 80., 112., 24.
     rad = math.atan2(rise, high_x - low_x)
     block("Lab_Ramp", ((low_x + high_x) * .5 + math.sin(rad) * thickness * .5,
                        ramp_y, rise * .5 - math.cos(rad) * thickness * .5),
-          (math.hypot(high_x - low_x, rise), 380., thickness), "course",
+          (math.hypot(high_x - low_x, rise), 380., thickness), "slab",
           heading=unreal.Rotator(pitch=math.degrees(rad)))
-    block("Lab_RampLanding", (285., ramp_y, 56.), (410., 380., 112.), "wall")
+    block("Lab_RampLanding", (285., ramp_y, 56.), (410., 380., 112.), "slab")
+    for y in (ramp_y - 179., ramp_y + 179.):
+        block(f"Lab_Ramp_Edge_{y}", ((low_x + high_x) * .5, y, rise * .5 + .25),
+              (math.hypot(high_x - low_x, rise) - 4., 7., .3), "course",
+              heading=unreal.Rotator(pitch=math.degrees(rad)), solid=False)
+
+    # Flat lane for a moving jump and a clear view of the follow-through on landing.
+    for y in (-1300., -1030.):
+        block(f"Lab_Runway_Edge_{y}", (-1050., y, .25), (1340., 7., .4), "course", solid=False)
+    for x in (-1650., -1410., -690., -450.):
+        block(f"Lab_Runway_Distance_{x}", (x, -1165., .25), (6., 270., .4), "course", solid=False)
 
     for name, x, y, z, yaw, pitch in (("LabStairStart", -1000, stairs_y, 0, 0, 0),
                                       ("LabStairEnd", 340, stairs_y, 112, 0, 0),
                                       ("LabRampStart", -1000, ramp_y, 0, 0, 0),
                                       ("LabRampEnd", 340, ramp_y, 112, 0, 0),
+                                      ("LabRunwayStart", -1650, -1165, 0, 0, 0),
                                       ("LabCarrierDock", -197, 0, 120, 0, 0),
                                       ("LabCrateStation", 970, -905, 22, -90, -39)):
         marker = spawn(unreal.TargetPoint, (x, y, z), unreal.Rotator(yaw=yaw, pitch=pitch), name)
@@ -146,7 +160,7 @@ def author_traversal_lab(configure_daylight, verify_saved_daylight, verify_colli
 
     for title, x, y, height in (("STAIRS", -565., stairs_y, 214.), ("RAMP", -665., ramp_y, 214.),
                                 ("CARRIER", -165., 0., 270.), ("SMOOTH", 820., -1050., 206.),
-                                ("COARSE", 820., 1050., 206.)):
+                                ("COARSE", 820., 1050., 206.), ("JUMP", -1410., -1165., 208.)):
         actor = spawn(unreal.TextRenderActor, (x, y, height), unreal.Rotator(yaw=180.), f"Lab_Sign_{title}")
         sign = actor.get_component_by_class(unreal.TextRenderComponent)
         sign.set_text(title)
@@ -164,10 +178,12 @@ def author_traversal_lab(configure_daylight, verify_saved_daylight, verify_colli
     if editor.get_editor_world().get_world_settings().get_editor_property("default_game_mode") != mode:
         raise RuntimeError("Saved traversal level lost its game mode")
     reloaded = {actor.get_actor_label(): actor for actor in actors.get_all_level_actors()}
-    for name, (solid, dimensions) in authored.items():
+    for name, (solid, dimensions, finish) in authored.items():
         actor = reloaded[name]
         component = actor.get_component_by_class(unreal.StaticMeshComponent)
         verify_collision_profile(component, solid)
+        if component.get_material(0) != materials[finish]:
+            raise RuntimeError("Saved traversal finish changed: " + name)
         scale = actor.get_actor_scale3d()
         if any(abs(axis * 100. - size) > .001 for axis, size in zip((scale.x, scale.y, scale.z), dimensions, strict=True)):
             raise RuntimeError("Traversal geometry scale changed after reload: " + name)

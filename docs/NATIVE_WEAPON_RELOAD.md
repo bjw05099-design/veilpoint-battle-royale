@@ -88,6 +88,11 @@ through R, rejects a shot during reload and waits for the timer to finish.
 
 A server-timed reload animates the model's magazine pivot. Empty reloads
 include additional movement and an accepted shot briefly moves the rig.
+The accepted-shot animation has its own per-model camera-space displacement,
+pitch and return to rest. The HUD cue fades on its own timing. The shot
+animation changes local render transforms, with a smaller movement while
+the sight is raised. The Aden diagnostic records the model and action
+displacement from the accepted shot.
 Holding the right mouse button raises the sights and narrows the local view.
 Reloading, sprinting and contact with a close surface lower the rig. The
 exterior pieces have no collision. The existing server checks determine hits

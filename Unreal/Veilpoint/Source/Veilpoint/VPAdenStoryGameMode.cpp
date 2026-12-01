@@ -1594,6 +1594,9 @@ bool AVPAdenStoryGameMode::VerifyEncounter(AVPPlayerController* Desktop, AVPChar
         const bool bCaptured = CaptureFrame(Desktop, TEXT("aden-campaign-contact"));
         DiagnosticCapture->SetRelativeTransform(Camera);
         if (!bCaptured) return false;
+        const auto& WeaponView = Pawn->GetWeaponModel() == EVPWeaponModel::AKM ? Pawn->AKMView : Pawn->M4A1View;
+        const double IdleWeaponX = Pawn->WeaponViewRoot->GetRelativeLocation().X;
+        const double IdleActionX = WeaponView.Action->GetRelativeLocation().X;
         Pawn->RequestPrimaryAction();
         float CueOpacity = 0.f;
         if (Pawn->MagazineRounds != Loaded - 1 || Pawn->WeaponHeatRatio() < Pawn->GetWeaponProfile().HeatPerShot * .99f
@@ -1601,6 +1604,12 @@ bool AVPAdenStoryGameMode::VerifyEncounter(AVPPlayerController* Desktop, AVPChar
             || Pawn->IsWeaponCooling() || !Contact->IsStanding()
             || UGameplayStatics::ApplyDamage(Contact, 45.f, Desktop, Pawn, nullptr) != 45.f
             || Contact->IsStanding()) return false;
+        Pawn->UpdateWeaponView(0.f);
+        const double ShotViewTravel = IdleWeaponX - Pawn->WeaponViewRoot->GetRelativeLocation().X;
+        const double ShotActionTravel = IdleActionX - WeaponView.Action->GetRelativeLocation().X;
+        if (ShotViewTravel < 1. || ShotActionTravel < 1.) return false;
+        DiagnosticReport->SetNumberField(TEXT("firstPersonShotTravelCm"), ShotViewTravel);
+        DiagnosticReport->SetNumberField(TEXT("firstPersonShotActionTravelCm"), ShotActionTravel);
         DiagnosticCapture->SetWorldLocationAndRotation(Eye, Facing);
         DiagnosticCapture->CaptureScene();
         const bool bShotCaptured = CaptureFrame(Desktop, TEXT("aden-campaign-shot-feedback"));
