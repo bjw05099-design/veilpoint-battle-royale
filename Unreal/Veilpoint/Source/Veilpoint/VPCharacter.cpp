@@ -25,6 +25,7 @@
 #include "Engine/World.h"
 #include "Net/UnrealNetwork.h"
 #include "InputCoreTypes.h"
+#include "Interfaces/MovementBaseInterface.h"
 
 AVPCharacter::AVPCharacter()
 {
@@ -90,6 +91,10 @@ void AVPCharacter::OnLocomotionUpdated(float DeltaSeconds, FVector OldLocation, 
 {
     if (!IsLocallyControlled() || bClientUpdating || DeltaSeconds <= 0.f) return;
     const auto* Movement = GetCharacterMovement();
+    const TOptional<FVector> Landing = LandingLocation;
+    LandingLocation.Reset();
+    const bool bChangedStance = bStanceChangedSinceMovement;
+    bStanceChangedSinceMovement = false;
     if (!IsAlive() || Movement->bJustTeleported || !Movement->IsMovingOnGround()
         || !Movement->CurrentFloor.IsWalkableFloor())
     {
@@ -97,15 +102,48 @@ void AVPCharacter::OnLocomotionUpdated(float DeltaSeconds, FVector OldLocation, 
         StepView = {};
         return;
     }
-    const FVector Travel = GetActorLocation() - OldLocation;
+    // The engine excludes based movement from OldLocation. A mixed falling/walking
+    // update also needs the contact location to exclude the part spent in the air.
+    const FVector Travel = GetActorLocation() - Landing.Get(OldLocation);
     const FVector Normal = Movement->CurrentFloor.HitResult.ImpactNormal;
     const double ContactDistance = VPFooting::GroundedTravelCm(Travel.X, Travel.Y, Travel.Z, Normal.X, Normal.Y, Normal.Z);
     LocomotionCadence.Advance(ContactDistance, Movement->IsCrouching(), bSprinting);
-    if (const auto* Base = Cast<UPrimitiveComponent>(GetMovementBaseObject()); Base && Base->GetMobility() == EComponentMobility::Static)
+    if (const auto* Base = Cast<UPrimitiveComponent>(GetMovementBaseObject());
+        !Landing.IsSet() && !bChangedStance && Base && Base->GetMobility() == EComponentMobility::Static)
     {
         const double PlaneRise = VPFooting::GroundedRiseCm(Travel.X, Travel.Y, Travel.Z, Normal.X, Normal.Y, Normal.Z);
         StepView.AddStep(Travel.Size2D(), Travel.Z - PlaneRise);
     }
+}
+
+void AVPCharacter::Landed(const FHitResult& Hit)
+{
+    if (IsLocallyControlled() && !bClientUpdating && IsAlive())
+    {
+        LandingLocation = GetActorLocation();
+        LocomotionCadence.ResetContact();
+        StepView = {};
+        const FMovementBaseInterfaceData Base(MovementBaseUtility::GetMovementBaseDataFromHitResult(&Hit));
+        const FVector SurfaceVelocity = MovementBaseUtility::GetMovementBaseVelocity(&Base, Hit.BoneName)
+            + MovementBaseUtility::GetMovementBaseTangentialVelocity(&Base, Hit.BoneName, Hit.ImpactPoint);
+        const FVector RelativeVelocity = GetCharacterMovement()->Velocity - SurfaceVelocity;
+        LandedAt = GetWorld()->GetTimeSeconds();
+        LandedStrength = VPWeaponView::LandingStrength(-FVector::DotProduct(RelativeVelocity, Hit.ImpactNormal));
+    }
+    Super::Landed(Hit);
+}
+
+void AVPCharacter::TeleportSucceeded(bool bIsATest)
+{
+    Super::TeleportSucceeded(bIsATest);
+    if (bIsATest || !IsLocallyControlled()) return;
+    LocomotionCadence.ResetContact();
+    LandingLocation.Reset();
+    StepView = {};
+    LandedStrength = 0.;
+    bStanceChangedSinceMovement = false;
+    StanceView.OffsetCm = VPFooting::FStanceView::RestOffset(BodyCamera->GetRelativeLocation().Z,
+        GetCapsuleComponent()->GetScaledCapsuleHalfHeight(), GetCharacterMovement()->IsCrouching());
 }
 
 void AVPCharacter::CalcCamera(float DeltaSeconds, FMinimalViewInfo& View)
@@ -423,14 +461,20 @@ void AVPCharacter::OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightA
     Super::OnStartCrouch(HalfHeightAdjust, ScaledHalfHeightAdjust);
     // Offset the capsule's immediate shift. The view still sweeps for a ceiling on this frame.
     if (IsLocallyControlled() && !bClientUpdating && GetCharacterMovement()->bCrouchMaintainsBaseLocation)
+    {
         StanceView.OffsetCm += ScaledHalfHeightAdjust;
+        bStanceChangedSinceMovement = true;
+    }
 }
 
 void AVPCharacter::OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust)
 {
     Super::OnEndCrouch(HalfHeightAdjust, ScaledHalfHeightAdjust);
     if (IsLocallyControlled() && !bClientUpdating && GetCharacterMovement()->bCrouchMaintainsBaseLocation)
+    {
         StanceView.OffsetCm -= ScaledHalfHeightAdjust;
+        bStanceChangedSinceMovement = true;
+    }
 }
 
 float AVPCharacter::TakeDamage(float Incoming, FDamageEvent const& Event, AController* EventInstigator, AActor* Causer)
@@ -501,14 +545,15 @@ bool AVPCharacter::IsWeaponCooling() const
 }
 EVPShotCue AVPCharacter::GetShotCue(float& Opacity) const
 {
-    Opacity = GetWorld() ? FMath::Clamp(float((ShotCueUntil - GetWorld()->GetTimeSeconds()) / ShotCueSeconds), 0.f, 1.f) : 0.f;
+    const double Age = GetWorld() ? GetWorld()->GetTimeSeconds() - LastLocalShotAt : ShotCueSeconds;
+    Opacity = FMath::Clamp(float(1. - Age / ShotCueSeconds), 0.f, 1.f);
     return Opacity > 0.f ? LastShotCue : EVPShotCue::None;
 }
 void AVPCharacter::ClientShotCue_Implementation(EVPShotCue Cue)
 {
     if (!IsLocallyControlled() || !GetWorld()) return;
     LastShotCue = Cue;
-    ShotCueUntil = GetWorld()->GetTimeSeconds() + ShotCueSeconds;
+    LastLocalShotAt = GetWorld()->GetTimeSeconds();
 }
 void AVPCharacter::ResetEncounterWeapon(int32 Total, int32 Loaded)
 {
@@ -528,7 +573,7 @@ bool AVPCharacter::SetWeaponLoadout(EVPWeaponModel Model, int32 Total, int32 Loa
     bWeaponHeatLocked = false;
     LastServerTagTime = -1000.;
     LastShotCue = EVPShotCue::None;
-    ShotCueUntil = 0.;
+    LastLocalShotAt = -1000.;
     ForceNetUpdate();
     return true;
 }

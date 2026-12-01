@@ -135,17 +135,6 @@ bool AVPCharacter::HasWeaponView() const
         && Active.Receiver->GetCollisionEnabled() == ECollisionEnabled::NoCollision;
 }
 
-void AVPCharacter::Landed(const FHitResult& Hit)
-{
-    if (IsLocallyControlled() && IsAlive() && GetWorld())
-    {
-        LandedAt = GetWorld()->GetTimeSeconds();
-        const FVector Velocity = GetCharacterMovement()->Velocity;
-        LandedStrength = VPWeaponView::LandingStrength(-FVector::DotProduct(Velocity, Hit.ImpactNormal));
-    }
-    Super::Landed(Hit);
-}
-
 void AVPCharacter::BeginSight()
 {
     if (IsLocallyControlled() && IsAlive() && !IsDesktopInputBlocked()) bSightHeld = true;
@@ -216,11 +205,12 @@ void AVPCharacter::UpdateWeaponView(float DeltaSeconds)
     const bool bEmpty = MagazineRounds == 0;
     const double Phase = bReloading ? 1. - double(ReloadSecondsRemaining()) /
         VPWeaponRules::ReloadDuration(GetWeaponProfile(), MagazineRounds) : -1.;
-    float ShotPulse = 0.f;
-    GetShotCue(ShotPulse);
+    const auto& ShotProfile = WeaponModel == EVPWeaponModel::AKM ? VPWeaponView::AKMShot : VPWeaponView::M4A1Shot;
+    const auto Shot = VPWeaponView::ShotPose(ShotProfile, GetWorld()->GetTimeSeconds() - LastLocalShotAt);
+    const double ShotWeight = (1. - .45 * SightBlend) * (1. - .35 * ObstructionBlend);
     const bool bRunPose = bSprinting && !bReloading;
     SprintWeaponBlend = VPWeaponView::Approach(SprintWeaponBlend, bRunPose, DeltaSeconds, bRunPose ? 7. : 9.);
-    const auto Pose = VPWeaponView::Pose(Phase, bEmpty, SprintWeaponBlend, ShotPulse);
+    const auto Pose = VPWeaponView::Pose(Phase, bEmpty, SprintWeaponBlend);
     const FVector Position = FMath::Lerp(Rest, RaisedSight, SightBlend);
     const double Landing = VPWeaponView::LandingDip(GetWorld()->GetTimeSeconds() - LandedAt, LandedStrength);
     const FRotator Turn = (Rotation - PreviousWeaponViewRotation.Get(Rotation)).GetNormalized();
@@ -242,12 +232,12 @@ void AVPCharacter::UpdateWeaponView(float DeltaSeconds)
     const double StepRise = -FMath::Cos(2. * Cycle) * Gait;
     const double StanceLower = 2.2 * WeaponViewMotion.Crouch + 3. * WeaponViewMotion.Air;
     const double ForwardLag = WeaponViewTranslationLag.Forward * MotionBlend;
-    WeaponViewRoot->SetRelativeLocation(Position + FVector(-1.8 * ShotPulse - 10. * ObstructionBlend - 2.5 * ForwardLag,
+    WeaponViewRoot->SetRelativeLocation(Position + FVector(-Shot.Slide * ShotWeight - 10. * ObstructionBlend - 2.5 * ForwardLag,
         (1.4 * StepSide + 1.2 * WeaponViewMotion.Strafe) * MotionBlend,
         -Pose.Lower - 12. * Equip - 9. * ObstructionBlend - Landing * (1. - .65 * SightBlend)
             + (StepRise - StanceLower) * MotionBlend));
     WeaponViewRoot->SetRelativeRotation(FRotator(
-        1.5 * ShotPulse - 10. * Equip - 22. * ObstructionBlend + WeaponViewMotion.PitchLag * MotionBlend - 2. * ForwardLag,
+        Shot.Pitch * ShotWeight - 10. * Equip - 22. * ObstructionBlend + WeaponViewMotion.PitchLag * MotionBlend - 2. * ForwardLag,
         WeaponViewMotion.YawLag * MotionBlend,
         Pose.Roll - 8. * Equip + (1.8 * StepSide - 3. * WeaponViewMotion.Strafe) * MotionBlend));
     View.Magazine->SetRelativeLocation(MagazineRest - FVector(0., 0., Pose.MagazineDrop));
@@ -255,5 +245,5 @@ void AVPCharacter::UpdateWeaponView(float DeltaSeconds)
     View.Magazine->SetRelativeRotation(FRotator(-Bias * Pose.MagazineDrop / VPWeaponView::MagazineTravel, 0., 0.));
     const FVector ActionRest(WeaponModel == EVPWeaponModel::AKM ? -3. : -7., 3.,
         WeaponModel == EVPWeaponModel::AKM ? 1.4 : 1.8);
-    View.Action->SetRelativeLocation(ActionRest - FVector(Pose.BoltPull, 0., 0.));
+    View.Action->SetRelativeLocation(ActionRest - FVector(bReloading ? Pose.BoltPull : Shot.ActionTravel, 0., 0.));
 }

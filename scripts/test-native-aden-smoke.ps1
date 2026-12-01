@@ -37,7 +37,8 @@ if ($report.schema -ne 'veilpoint-native-aden-visual-v2' -or $report.allChapters
     $report.campaignHandoffs -ne 3 -or $report.campaignEscorts -ne 4 -or $report.campaignEncounters -ne 3 -or
     $report.subtitleWindowPreserved -ne $true -or $report.encounterResolutionCallVerified -ne $true -or
     $report.campaignLiveShotVerified -ne $true -or $report.campaignContactRetryVerified -ne $true -or
-    $report.acceptedShotFeedbackVerified -ne $true -or $report.callJournalVerified -ne $true -or
+    $report.acceptedShotFeedbackVerified -ne $true -or $report.firstPersonShotTravelCm -lt 1 -or
+    $report.firstPersonShotActionTravelCm -lt 1 -or $report.callJournalVerified -ne $true -or
     $report.callJournalRecoveryVerified -ne $true -or $report.fieldPanRecenterVerified -ne $true -or
     $report.fieldPointerPanVerified -ne $true -or
     $report.chapterCardsVerified -ne $true -or $report.sourcedRoadClassesVerified -ne $true -or $report.safeCheckpointFootingVerified -ne $true -or

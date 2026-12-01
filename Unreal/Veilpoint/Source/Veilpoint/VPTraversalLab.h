@@ -57,10 +57,22 @@ public:
     virtual void Tick(float DeltaSeconds) override;
 
 private:
-    enum class EProof : uint8 { Prepare, Stance, Stairs, Ramp, Jump, Board, Ride, Block, Resume, Practice, LowClearance, Stand };
+    enum class EProof : uint8 { Prepare, Stance, Stairs, Ramp, Jump, Runup, RunningJump, Board, Ride, Block, Resume, Practice, LowClearance, Stand };
     bool StartRoute(AVPCharacter& Pawn, FName Start, FName End);
     bool PlacePawn(AVPCharacter& Pawn, const FVector& Floor, const FRotator& Heading) const;
     void FinishDiagnostic(AVPTraversalLabController& Desktop, bool bPassed);
+    UFUNCTION()
+    void OnRunwayLanding(const FHitResult& Hit);
+
+    struct FRunwayFrame
+    {
+        double TimeSeconds;
+        double X;
+        double Z;
+        double CameraOffset;
+        double ContactProgress;
+        bool bGrounded;
+    };
 
     UPROPERTY(Transient)
     TObjectPtr<USceneCaptureComponent2D> DiagnosticCapture;
@@ -83,6 +95,16 @@ private:
     double LandingDipCm = 0.;
     double JumpLandedAt = -1.;
     uint32 JumpStepCount = 0;
+    uint32 BoardStepCount = 0;
+    FVector RunningJumpStart = FVector::ZeroVector;
+    TOptional<FVector> RunwayContact;
+    TArray<FRunwayFrame> RunwayFrames;
+    double RunningJumpAt = 0.;
+    double RunningJumpTravel = 0.;
+    double LandingGroundTravel = 0.;
+    double LandingCadenceTravel = 0.;
+    bool bRunningLandingVerified = false;
+    bool bRiderCadenceVerified = false;
     double CrouchEntryPopCm = 0.;
     double CrouchExitPopCm = 0.;
     bool bFirstPersonAnchorVerified = false;

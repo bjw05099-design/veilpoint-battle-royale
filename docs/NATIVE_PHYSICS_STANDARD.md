@@ -49,6 +49,10 @@ a 102 cm opening and verifies refused standing under it and recovery on exit.
 On open ground, the render offset compensates for the capsule's immediate
 height change. The cooked lab checks view continuity at both stance changes
 before any camera interpolation has advanced.
+In a mixed falling and walking update, cadence uses the displacement from
+the actual landing position. The landing dip uses closing speed relative to
+the contact surface. Stair easing skips updates with a stance change. A
+character teleport resets partial cadence and recalculates the resting view.
 
 At the coastal apron's wet boundary, the fraction of the capsule footprint
 over the slab blends the authored dry and wet grip and speed values. The
@@ -79,7 +83,9 @@ its collision sweep is blocked. The two pads at the far end let you push 12 kg
 and 38 kg props over different physical materials. Look at a nearby crate and
 press F to compare two seconds of measured travel and peak speed under the same
 in-game push. F6 resets the entire course.
-F1 through F4 put the player at the stairs, ramp, boarding dock or crate pad.
+F1 through F5 put the player at the stairs, ramp, boarding dock, crate pad or
+flat jump lane. The treads and ramp use the shared metric paving finish.
+The stair nosings, ramp edges and runway markings have collision disabled.
 The centre marker highlights a nearby unobstructed crate when F can push it.
 Space jumps from a standing position. On landing, the first-person view dips
 briefly in proportion to the impact speed. The cooked lab measures jump
@@ -91,3 +97,9 @@ The cooked lab check walks both lane routes, verifies based movement over
 checks automatic resumption after removal. It also renders the course and
 confirms the four movable props. Authored dimensions and surfaces are lab
 settings. The lab is cooked only with the Windows Development package.
+The running jump compares the cadence distance in the landing update with
+the displacement measured after Unreal's landing event. The JSON report
+records position, camera offset and contact progress for each sampled frame.
+The carrier test also checks that a stationary rider accumulates no steps
+and the carrier reports zero speed when blocked. The Windows lab test accepts
+`-SimulationFps 30`, `60` or `120` for repeat runs at a fixed simulation step.

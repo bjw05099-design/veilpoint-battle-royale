@@ -70,6 +70,7 @@ public:
     virtual void Tick(float DeltaSeconds) override;
     virtual void Jump() override;
     virtual void Landed(const FHitResult& Hit) override;
+    virtual void TeleportSucceeded(bool bIsATest) override;
     virtual void OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust) override;
     virtual void OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust) override;
     virtual void CalcCamera(float DeltaSeconds, FMinimalViewInfo& View) override;
@@ -111,6 +112,7 @@ public:
     EVPShotCue GetShotCue(float& Opacity) const;
     bool HasWeaponView() const;
     uint32 GetFootstepSequence() const { return LocomotionCadence.Steps; }
+    double GetFootstepProgress() const { return LocomotionCadence.Progress; }
     void BeginSight();
     void EndSight();
     // Client-side movement must stop on the actual server-authoritative
@@ -193,6 +195,8 @@ private:
     VPFooting::FCadence LocomotionCadence;
     VPFooting::FStepView StepView;
     VPFooting::FStanceView StanceView;
+    TOptional<FVector> LandingLocation;
+    bool bStanceChangedSinceMovement = false;
     bool bSightHeld = false;
     bool bSightBlockedBySurface = false;
     double LandedAt = -1000.;
@@ -227,7 +231,7 @@ private:
     UPROPERTY(Replicated)
     bool bWeaponHeatLocked = false;
     EVPShotCue LastShotCue = EVPShotCue::None;
-    double ShotCueUntil = 0.;
+    double LastLocalShotAt = -1000.;
     static constexpr double ShotCueSeconds = .19;
     float DryGroundFriction = 0.f;
     float DryBrakingFriction = 0.f;
