@@ -93,10 +93,16 @@ if ($report.westGroundSamples -ne 1025 -or $report.westCapsuleSweepMetres -ne 10
     $report.westFieldMapVerified -ne $true -or $report.westGradeDirectionsVerified -ne $true) {
     throw 'Aden west terrain failed the capsule crossing or atlas verification.'
 }
-if ($report.roadOverlayTriangles -lt 183 -or $report.roadJoinTriangles -le 0 -or
-    $report.roadJoinTriangles -ge $report.roadOverlayTriangles -or $report.footprintOverlayTriangles -lt 4865 -or
+if ($report.roadOverlayTriangles -ne 0 -or $report.roadJoinTriangles -ne 0 -or
+    $report.roadSurfaceSegments -ne 853 -or $report.roadGroundedCentres -ne $report.roadSurfaceSegments -or
+    $report.roadShoulderGroups -ne 3 -or $report.roadCoverageTexturesVerified -ne $true -or
+    $report.roadCoverageMips -lt 2 -or $report.roadCoverageNaturalGroundVerified -ne $true -or
+    $report.adenAsphaltStepClipsStaged -ne $true) {
+    throw 'Aden roads failed terrain material coverage or grounded surface selection.'
+}
+if ($report.footprintOverlayTriangles -lt 4865 -or
     $null -eq $report.overlayMaxGapErrorCm -or $report.overlayMaxGapErrorCm -gt 0.02) {
-    throw 'Aden road and footprint overlays do not conform to the playable surface.'
+    throw 'Aden footprint overlays do not conform to the playable surface.'
 }
 if ($report.filledFootprints -ne 4865 -or $report.footprintFillTriangles -lt 4865) {
     throw 'Aden ground fill did not cover every registered civilian footprint.'
@@ -136,7 +142,7 @@ $frames = @('aden-world','aden-field-map','aden-field-contours','aden-field-pan'
     'aden-opening-council','aden-opening-corridor','aden-opening-briefing','aden-opening-embark',
     'aden-opening-first-person','aden-opening-deck','aden-opening-approach','aden-opening-landfall',
     'aden-opening-quay','aden-opening-street',
-    'aden-sourced-street','aden-ground-detail','aden-prop-finish','aden-rock-detail','aden-west-terrain','aden-west-field-map','aden-zoomed-field-map',
+    'aden-sourced-street','aden-ground-detail','aden-road-shoulder','aden-prop-finish','aden-rock-detail','aden-west-terrain','aden-west-field-map','aden-zoomed-field-map',
     'aden-campaign-shutter','aden-campaign-escort','aden-campaign-choice','aden-campaign-signal',
     'aden-campaign-contact','aden-campaign-shot-feedback','aden-campaign-journal',
     'aden-route-preview-first','aden-route-preview-second',

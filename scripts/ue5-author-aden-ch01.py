@@ -10,6 +10,7 @@ import unreal
 
 ADEN_PACKAGE = "/Game/Maps/CH01_Aden"
 ADEN_MATERIAL = "/Game/Materials/M_AdenSourceVertex"
+ADEN_ROAD_MATERIAL = "/Game/Materials/M_AdenSourceRoad"
 ADEN_BACKDROP_MATERIAL = "/Game/Materials/M_AdenSourceBackdrop"
 ADEN_MODE = "/Script/Veilpoint.VPAdenStoryGameMode"
 ADEN_ACTOR = "/Script/Veilpoint.VPAdenSourceWorld"
@@ -58,7 +59,7 @@ def import_atlas_textures():
     return textures
 
 
-def import_surface_texture(path, package, settings):
+def import_surface_texture(path, package, settings, *, clamp=False):
     target = package + "/" + path.stem
     assets = unreal.EditorAssetLibrary
     if assets.does_asset_exist(target):
@@ -75,8 +76,11 @@ def import_surface_texture(path, package, settings):
         raise RuntimeError("Aden surface import produced no Texture2D: " + target)
     texture.set_editor_property("compression_settings", settings)
     texture.set_editor_property("srgb", False)
-    texture.set_editor_property("address_x", unreal.TextureAddress.TA_WRAP)
-    texture.set_editor_property("address_y", unreal.TextureAddress.TA_WRAP)
+    address = unreal.TextureAddress.TA_CLAMP if clamp else unreal.TextureAddress.TA_WRAP
+    texture.set_editor_property("address_x", address)
+    texture.set_editor_property("address_y", address)
+    if clamp:
+        texture.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_SIMPLE_AVERAGE)
     if not assets.save_loaded_asset(texture):
         raise RuntimeError("Could not save native Aden surface art: " + target)
     return texture
@@ -100,7 +104,23 @@ def import_ground_detail():
     return textures, prop_texture
 
 
-def connect_ground_detail(material, textures, atlas_blend):
+def import_road_detail(source):
+    output = Path(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_saved_dir()))
+    output = output / "Veilpoint" / "GroundDetailSource"
+    if not source.bake_road_coverage():
+        raise RuntimeError("Cannot bake the native Aden road coverage from registered centrelines")
+    generator = runpy.run_path(str(Path(__file__).with_name("build-aden-ground-detail.py")))
+    normal, finish = generator["create_asphalt_finish"](output)
+    compression = unreal.TextureCompressionSettings
+    return {
+        "AdenRoadCoverage": import_surface_texture(output / "T_AdenRoadCoverage.png", GROUND_PACKAGE,
+                                                 compression.TC_ALPHA, clamp=True),
+        "AdenAsphaltNormal": import_surface_texture(normal, GROUND_PACKAGE, compression.TC_NORMALMAP),
+        "AdenAsphaltFinish": import_surface_texture(finish, GROUND_PACKAGE, compression.TC_MASKS),
+    }
+
+
+def connect_ground_detail(material, textures, atlas_blend, road_textures):
     graph = unreal.MaterialEditingLibrary
     uv = graph.create_material_expression(material, unreal.MaterialExpressionTextureCoordinate)
     uv.set_editor_property("coordinate_index", 1)
@@ -121,19 +141,20 @@ def connect_ground_detail(material, textures, atlas_blend):
         if not graph.connect_material_property(source, output, prop):
             raise RuntimeError("Aden ground detail material output could not be connected: " + str(prop))
 
-    def sample(key, parameter, sampler):
+    def sample(texture, parameter, sampler, coordinates=None):
         node = graph.create_material_expression(material, unreal.MaterialExpressionTextureSampleParameter2D)
-        node.set_editor_property("texture", textures[key])
+        node.set_editor_property("texture", texture)
         node.set_editor_property("parameter_name", parameter)
         node.set_editor_property("sampler_type", sampler)
-        link(uv, "", node, "")
+        if coordinates:
+            link(coordinates, "", node, "")
         return node
 
-    def mix(low, high, channel, alpha):
+    def mix(low, high, alpha, low_pin="", high_pin="", alpha_pin=""):
         node = graph.create_material_expression(material, unreal.MaterialExpressionLinearInterpolate)
-        link(low, channel, node, "A")
-        link(high, channel, node, "B")
-        link(alpha, "", node, "Alpha")
+        link(low, low_pin, node, "A")
+        link(high, high_pin, node, "B")
+        link(alpha, alpha_pin, node, "Alpha")
         return node
 
     rock_weight = graph.create_material_expression(material, unreal.MaterialExpressionComponentMask)
@@ -163,27 +184,26 @@ def connect_ground_detail(material, textures, atlas_blend):
     link(edge_weight, "", weight, "B")
 
     normal_sampler = unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL
-    normal = mix(sample("ground_normal", "AdenGroundNormal", normal_sampler),
-                 sample("rock_normal", "AdenRockNormal", normal_sampler), "RGB", rock_weight)
+    normal = mix(sample(textures["ground_normal"], "AdenGroundNormal", normal_sampler, uv),
+                 sample(textures["rock_normal"], "AdenRockNormal", normal_sampler, uv), rock_weight, "RGB", "RGB")
     flat = graph.create_material_expression(material, unreal.MaterialExpressionConstant3Vector)
     flat.set_editor_property("constant", unreal.LinearColor(0.0, 0.0, 1.0, 1.0))
     normal_blend = graph.create_material_expression(material, unreal.MaterialExpressionLinearInterpolate)
     link(flat, "", normal_blend, "A")
     link(normal, "", normal_blend, "B")
     link(weight, "", normal_blend, "Alpha")
-    assign(normal_blend, "", unreal.MaterialProperty.MP_NORMAL)
 
     grayscale = unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_GRAYSCALE
-    rough = mix(sample("ground_roughness", "AdenGroundRoughness", grayscale),
-                sample("rock_roughness", "AdenRockRoughness", grayscale), "R", rock_weight)
+    rough = mix(sample(textures["ground_roughness"], "AdenGroundRoughness", grayscale, uv),
+                sample(textures["rock_roughness"], "AdenRockRoughness", grayscale, uv), rock_weight, "R", "R")
     rough_blend = graph.create_material_expression(material, unreal.MaterialExpressionLinearInterpolate)
     rough_blend.set_editor_property("const_a", .94)
     link(rough, "", rough_blend, "B")
     link(weight, "", rough_blend, "Alpha")
-    assign(rough_blend, "", unreal.MaterialProperty.MP_ROUGHNESS)
 
-    variation = mix(sample("ground_color_variation", "AdenGroundColorVariation", grayscale),
-                    sample("rock_color_variation", "AdenRockColorVariation", grayscale), "R", rock_weight)
+    variation = mix(sample(textures["ground_color_variation"], "AdenGroundColorVariation", grayscale, uv),
+                    sample(textures["rock_color_variation"], "AdenRockColorVariation", grayscale, uv),
+                    rock_weight, "R", "R")
     remap = graph.create_material_expression(material, unreal.MaterialExpressionLinearInterpolate)
     remap.set_editor_property("const_a", .74)
     remap.set_editor_property("const_b", 1.26)
@@ -195,6 +215,32 @@ def connect_ground_detail(material, textures, atlas_blend):
     albedo = graph.create_material_expression(material, unreal.MaterialExpressionMultiply)
     link(atlas_blend, "", albedo, "A")
     link(tint, "", albedo, "B")
+    if road_textures:
+        samplers = unreal.MaterialSamplerType
+        # UV0 is the local source extent. UV1 repeats every 256 cm.
+        coverage = sample(road_textures["AdenRoadCoverage"], "AdenRoadCoverage", samplers.SAMPLERTYPE_ALPHA)
+        pavement_uv = graph.create_material_expression(material, unreal.MaterialExpressionTextureCoordinate)
+        pavement_uv.set_editor_property("coordinate_index", 1)
+        pavement_uv.set_editor_property("u_tiling", 2.0)
+        pavement_uv.set_editor_property("v_tiling", 2.0)
+        asphalt_normal = sample(road_textures["AdenAsphaltNormal"], "AdenAsphaltNormal", normal_sampler, pavement_uv)
+        asphalt_finish = sample(road_textures["AdenAsphaltFinish"], "AdenAsphaltFinish", samplers.SAMPLERTYPE_MASKS,
+                                pavement_uv)
+        asphalt_tint = graph.create_material_expression(material, unreal.MaterialExpressionConstant3Vector)
+        asphalt_tint.set_editor_property("constant", unreal.LinearColor(.074, .065, .055, 1.0))
+        variation = graph.create_material_expression(material, unreal.MaterialExpressionLinearInterpolate)
+        variation.set_editor_property("const_a", .78)
+        variation.set_editor_property("const_b", 1.22)
+        link(asphalt_finish, "R", variation, "Alpha")
+        asphalt_color = graph.create_material_expression(material, unreal.MaterialExpressionMultiply)
+        link(asphalt_tint, "", asphalt_color, "A")
+        link(variation, "", asphalt_color, "B")
+        asphalt_relief = mix(flat, asphalt_normal, weight, "", "RGB")
+        albedo = mix(albedo, asphalt_color, coverage, alpha_pin="R")
+        rough_blend = mix(rough_blend, asphalt_finish, coverage, high_pin="G", alpha_pin="R")
+        normal_blend = mix(normal_blend, asphalt_relief, coverage, alpha_pin="R")
+    assign(normal_blend, "", unreal.MaterialProperty.MP_NORMAL)
+    assign(rough_blend, "", unreal.MaterialProperty.MP_ROUGHNESS)
     assign(albedo, "", unreal.MaterialProperty.MP_BASE_COLOR)
 
 
@@ -229,6 +275,13 @@ def import_field_audio():
     names = ["SW_AdenStreetWind", "SW_AdenFoot1", "SW_AdenFoot2", "SW_AdenFoot3", "SW_AdenDossierCue"]
     names.extend(f"SW_AdenStoneFoot{index}" for index in range(1, 4))
     return import_sounds(samples, names, "/Game/Audio/Aden")
+
+
+def import_road_audio():
+    saved = Path(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_saved_dir()))
+    samples = saved / "Veilpoint" / "FieldAudioSource"
+    generator = runpy.run_path(str(Path(__file__).with_name("build-aden-story-audio.py")))
+    return import_sounds(samples, generator["create_asphalt_steps"](samples), "/Game/Audio/Aden")
 
 
 def import_prologue_audio():
@@ -337,7 +390,7 @@ def create_station_material(finish_texture):
     return material
 
 
-def create_terrain_material(path, relief, detail=None):
+def create_terrain_material(path, relief, detail=None, road_textures=None):
     package, name = path.rsplit("/", 1)
     material = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
         name, package, unreal.Material, unreal.MaterialFactoryNew())
@@ -359,7 +412,7 @@ def create_terrain_material(path, relief, detail=None):
         raise RuntimeError("Aden terrain material could not connect its sourced color: " + path)
 
     if detail is not None:
-        connect_ground_detail(material, detail, blend)
+        connect_ground_detail(material, detail, blend, road_textures)
     else:
         roughness = graph.create_material_expression(material, unreal.MaterialExpressionConstant)
         roughness.set_editor_property("r", .94)
@@ -376,7 +429,8 @@ def create_terrain_material(path, relief, detail=None):
 
 def author_aden_ch01(configure_daylight, verify_saved_daylight):
     assets = unreal.EditorAssetLibrary
-    if any(assets.does_asset_exist(path) for path in (ADEN_PACKAGE, ADEN_MATERIAL, ADEN_BACKDROP_MATERIAL)):
+    packages = (ADEN_PACKAGE, ADEN_MATERIAL, ADEN_BACKDROP_MATERIAL, ADEN_ROAD_MATERIAL)
+    if any(assets.does_asset_exist(path) for path in packages):
         raise RuntimeError("Aden map or material exists; use a clean authoring checkout")
     mode, source_class = unreal.load_class(None, ADEN_MODE), unreal.load_class(None, ADEN_ACTOR)
     if not mode or not source_class:
@@ -405,8 +459,13 @@ def author_aden_ch01(configure_daylight, verify_saved_daylight):
     source = actors.spawn_actor_from_class(source_class, origin, unreal.Rotator())
     if not source:
         raise RuntimeError("Cannot place native Aden source actor")
+    road_textures = import_road_detail(source)
+    road_material = create_terrain_material(ADEN_ROAD_MATERIAL, atlas["local_atlas"], ground_detail, road_textures)
+    road_steps = import_road_audio()
     source.set_editor_property("vertex_color_material", material)
     source.set_editor_property("backdrop_material", backdrop)
+    source.set_editor_property("road_terrain_material", road_material)
+    source.set_editor_property("asphalt_step_sounds", road_steps)
     source.set_editor_property("station_mesh", station_mesh)
     source.set_editor_property("station_material", station_material)
     source.set_editor_property("wind_sound", ambience)
@@ -431,7 +490,8 @@ def author_aden_ch01(configure_daylight, verify_saved_daylight):
     reloaded = [actor for actor in actors.get_all_level_actors() if actor.get_class() == source_class]
     if len(reloaded) != 1:
         raise RuntimeError("Reloaded Aden map must reference one registered source")
-    for prop, expected in (("vertex_color_material", material), ("backdrop_material", backdrop)):
+    for prop, expected in (("vertex_color_material", material), ("backdrop_material", backdrop),
+                           ("road_terrain_material", road_material)):
         saved_material = reloaded[0].get_editor_property(prop)
         if not saved_material or saved_material.get_path_name() != expected.get_path_name():
             raise RuntimeError("Reloaded Aden map lost its cooked material reference: " + prop)
@@ -444,6 +504,14 @@ def author_aden_ch01(configure_daylight, verify_saved_daylight):
         if not observed or observed.get_path_name() != texture.get_path_name():
             raise RuntimeError("Reloaded Aden map lost a ground or atlas texture: " + prop)
     station = reloaded[0]
+    saved_road = station.get_editor_property("road_terrain_material")
+    for name, texture in road_textures.items():
+        saved_texture = graph.get_material_default_texture_parameter_value(saved_road, name)
+        if not saved_texture or saved_texture.get_path_name() != texture.get_path_name():
+            raise RuntimeError("Reloaded Aden road material lost texture " + name)
+    asphalt_steps = station.get_editor_property("asphalt_step_sounds")
+    if [sound.get_path_name() for sound in asphalt_steps if sound] != [sound.get_path_name() for sound in road_steps]:
+        raise RuntimeError("Reloaded Aden map lost asphalt footstep clips")
     saved_station_material = station.get_editor_property("station_material")
     if not station.get_editor_property("station_mesh") or not saved_station_material:
         raise RuntimeError("Reloaded map lost field station references")
@@ -470,6 +538,7 @@ def author_aden_ch01(configure_daylight, verify_saved_daylight):
                "mapSha256": hashlib.sha256(binary).hexdigest(), "mapBytes": len(binary),
                "sourceActorCount": len(reloaded), "atlasTextureCount": len(atlas), "groundDetailTextures": len(ground_detail),
                "terrainMaterialsSaved": True,
+               "roadSurfaceTextures": len(road_textures), "asphaltFootstepClips": len(asphalt_steps),
                "propFinishSaved": True,
                "fieldAudioCount": 8,
                "prologueVoiceCount": len(voice), "prologueBedCount": len(beds),

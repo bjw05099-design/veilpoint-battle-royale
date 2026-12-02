@@ -1,4 +1,4 @@
-"""Generate seamless soil and rock surfaces in 2.56 metre render tiles."""
+"""Generate seamless native terrain and pavement material textures."""
 
 import argparse
 import math
@@ -114,6 +114,32 @@ def create_paving_finish(output):
     path = output / "T_VPPavingDetail.png"
     path.write_bytes(png(rows, 2))
     return path
+
+
+def create_asphalt_finish(output):
+    """Write normal and packed reflectance/roughness for a 1.28 m asphalt tile."""
+    aggregate = field(845310, ((32, .18), (64, .58), (128, .32)))
+    wear = field(588901, ((4, .51), (16, .32), (32, .18)))
+    relief = [(a + .25) ** 2 for a in aggregate]
+    normals, finish = [], []
+    for y in range(SIZE):
+        normal_row, finish_row = bytearray(), bytearray()
+        for x in range(SIZE):
+            index = y * SIZE + x
+            dx = (relief[y * SIZE + (x + 1) % SIZE] - relief[y * SIZE + (x - 1) % SIZE]) * .68
+            dy = (relief[((y + 1) % SIZE) * SIZE + x] - relief[((y - 1) % SIZE) * SIZE + x]) * .68
+            length = math.sqrt(1.0 + dx * dx + dy * dy)
+            normal_row.extend(round(127.5 * (1 + value / length)) for value in (-dx, -dy, 1.0))
+            tint = .5 + .43 * aggregate[index] + .37 * wear[index]
+            rough = .84 + .16 * wear[index] + .10 * aggregate[index]
+            finish_row.extend(round(255 * max(0., min(1., value))) for value in (tint, rough, 0.))
+        normals.append(normal_row)
+        finish.append(finish_row)
+    output.mkdir(parents=True, exist_ok=True)
+    paths = [output / "T_AdenAsphaltNormal.png", output / "T_AdenAsphaltFinish.png"]
+    paths[0].write_bytes(png(normals, 2))
+    paths[1].write_bytes(png(finish, 2))
+    return paths
 
 
 if __name__ == "__main__":

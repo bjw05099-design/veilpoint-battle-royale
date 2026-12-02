@@ -116,6 +116,31 @@ def create_prologue_beds(destination: Path, timings):
     return [f"SW_AdenOpening{name}" for name, *_ in scenes]
 
 
+def create_asphalt_steps(destination: Path):
+    """Bake three dry contacts with a heel impact and a short sole scrape."""
+    destination.mkdir(parents=True, exist_ok=True)
+    names = []
+    for index in range(3):
+        rng = random.Random(9261 + index)
+        samples = []
+        band, last = 0., 0.
+        for frame in range(round(.22 * RATE)):
+            time = frame / RATE
+            white = rng.uniform(-1., 1.)
+            band = .60 * band + .40 * white
+            heel = min(1., time * 610.) * math.exp(-time * 51.)
+            body = .28 * math.sin(math.tau * (83. + index * 7.) * time) + .13 * band
+            scrape = max(0., time - (.025 + index * .004))
+            tail = min(1., scrape * 90.) * math.exp(-scrape * 27.)
+            samples.append((heel * body + tail * (.15 * band + .06 * (white - last)))
+                           * min(1., (.22 - time) * 100.))
+            last = white
+        name = f"SW_AdenAsphaltFoot{index + 1}"
+        write(destination / (name + ".wav"), samples)
+        names.append(name)
+    return names
+
+
 def write(target, samples):
     payload = b"".join(struct.pack("<h", round(32767 * max(-1., min(1., value)))) for value in samples)
     with wave.open(str(target), "wb") as stream:

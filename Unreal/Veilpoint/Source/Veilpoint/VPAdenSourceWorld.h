@@ -5,6 +5,7 @@
 #include "VPAdenAtlasProjection.h"
 #include "VPAdenCampaignRules.h"
 #include "VPAdenContours.h"
+#include "VPAdenRoadSurface.h"
 #include "VPAdenSourceWorld.generated.h"
 
 class UMaterialInterface;
@@ -61,6 +62,18 @@ struct FVPAdenBlockerCheck
     int32 SeamsPassed = 0;
 };
 
+struct FVPAdenRoadSurfaceCheck
+{
+    int32 Segments = 0;
+    int32 GroundedCentres = 0;
+    int32 ShoulderGroups = 0;
+    int32 CoverageMips = 0;
+    bool bPackedTextures = false;
+    bool bNaturalGroundOutside = false;
+    FVector Edge = FVector::ZeroVector;
+    FVector Across = FVector::ZeroVector;
+};
+
 struct FVPAdenGroundReading
 {
     double ElevationMetres = 0.;
@@ -92,11 +105,14 @@ public:
     USoundBase* GetWindSound() const;
     USoundBase* GetDossierSound() const;
     USoundBase* GetStepSound(int32 Index, bool bStone = false) const;
+    USoundBase* GetAsphaltStepSound(int32 Index) const;
     double GetStoneStepWeight(const FHitResult& Hit) const;
+    double GetAsphaltStepWeight(const FHitResult& Hit) const;
     const FString& Revision() const { return SourceRevision; }
     FVPAdenRegionalCheck VerifyRegionalTiles() const;
     FVPAdenTerrainCheck VerifyTerrainSectors() const;
     bool VerifyTerrainMaterials() const;
+    FVPAdenRoadSurfaceCheck VerifyRoadSurface() const;
     bool VerifyPropFinishes() const;
     int32 RoadOverlayTriangles() const { return RoadTriangleCount; }
     int32 RoadJoinTriangleCount() const { return RoadJoinTriangles; }
@@ -117,6 +133,12 @@ public:
 
     UPROPERTY(EditAnywhere, Category="Aden surface")
     TObjectPtr<UMaterialInterface> BackdropMaterial;
+
+    UPROPERTY(EditAnywhere, Category="Aden surface")
+    TObjectPtr<UMaterialInterface> RoadTerrainMaterial;
+
+    UFUNCTION(BlueprintCallable, Category="Aden surface")
+    bool BakeRoadCoverage() const;
 
     UPROPERTY(EditAnywhere, Category="Aden surface")
     TObjectPtr<UTexture2D> GroundNormal;
@@ -162,6 +184,9 @@ public:
     UPROPERTY(EditAnywhere, Category="Aden source")
     TArray<TObjectPtr<USoundBase>> StoneStepSounds;
 
+    UPROPERTY(EditAnywhere, Category="Aden surface")
+    TArray<TObjectPtr<USoundBase>> AsphaltStepSounds;
+
     UPROPERTY(EditAnywhere, Category="Aden source")
     TObjectPtr<USoundBase> DossierSound;
 
@@ -191,6 +216,7 @@ private:
     TObjectPtr<UPointLightComponent> CrossingLight;
     UPROPERTY(Transient)
     TArray<TObjectPtr<UProceduralMeshComponent>> TerrainSectors;
+    VPAdenRoadSurface::FNetwork RoadNetwork;
     UPROPERTY(Transient)
     TObjectPtr<UProceduralMeshComponent> TerrainCollision;
     UPROPERTY(Transient)

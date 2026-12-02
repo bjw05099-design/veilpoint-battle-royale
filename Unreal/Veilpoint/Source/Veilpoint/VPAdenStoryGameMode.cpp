@@ -1104,15 +1104,30 @@ void AVPAdenStoryGameMode::RunDiagnostic()
         Report->SetNumberField(TEXT("regionalPlayableBorderVertices"), Backdrop.PlayableBorderVertices);
         Report->SetNumberField(TEXT("regionalGridFitErrorCm"), Backdrop.GridFitErrorCm);
         const auto Terrain = Source->VerifyTerrainSectors();
+        const auto Road = Source->VerifyRoadSurface();
         bool bStepClips = true;
+        bool bAsphaltStepClips = true;
         for (int32 I = 0; I < 3; ++I)
         {
             const auto* Soil = Source->GetStepSound(I);
             const auto* Stone = Source->GetStepSound(I, true);
+            const auto* Asphalt = Source->GetAsphaltStepSound(I);
             bStepClips &= Soil && Stone && Soil != Stone
                 && Stone->GetName() == FString::Printf(TEXT("SW_AdenStoneFoot%d"), I + 1);
+            bAsphaltStepClips &= Asphalt && Asphalt != Soil && Asphalt != Stone
+                && Asphalt->GetName() == FString::Printf(TEXT("SW_AdenAsphaltFoot%d"), I + 1);
         }
         Report->SetBoolField(TEXT("adenStoneStepClipsStaged"), bStepClips);
+        Report->SetBoolField(TEXT("adenAsphaltStepClipsStaged"), bAsphaltStepClips);
+        Report->SetBoolField(TEXT("roadCoverageTexturesVerified"), Road.bPackedTextures);
+        Report->SetBoolField(TEXT("roadCoverageNaturalGroundVerified"), Road.bNaturalGroundOutside);
+        Report->SetNumberField(TEXT("roadCoverageMips"), Road.CoverageMips);
+        Report->SetNumberField(TEXT("roadSurfaceSegments"), Road.Segments);
+        Report->SetNumberField(TEXT("roadGroundedCentres"), Road.GroundedCentres);
+        Report->SetNumberField(TEXT("roadShoulderGroups"), Road.ShoulderGroups);
+        bPassed = bPassed && Road.Segments >= 183 && Road.GroundedCentres == Road.Segments
+            && Road.ShoulderGroups == 3 && Road.bPackedTextures && Road.CoverageMips > 1
+            && Road.bNaturalGroundOutside && bAsphaltStepClips && RoadTriangles == 0;
         Report->SetNumberField(TEXT("adenMinStoneStepWeight"), Terrain.MinStoneStepWeight);
         Report->SetNumberField(TEXT("adenMaxStoneStepWeight"), Terrain.MaxStoneStepWeight);
         Report->SetNumberField(TEXT("terrainRenderSectors"), Terrain.Sectors);
@@ -1149,7 +1164,7 @@ void AVPAdenStoryGameMode::RunDiagnostic()
         Report->SetNumberField(TEXT("blockerLargestSector"), Blockers.LargestSector);
         Report->SetNumberField(TEXT("blockerSeams"), Blockers.Seams);
         Report->SetNumberField(TEXT("blockerSeamsPassed"), Blockers.SeamsPassed);
-        if (bPassed && Backdrop.Triangles > 0 && RoadTriangles > 0 && FootprintTriangles > 0)
+        if (bPassed && Backdrop.Triangles > 0 && FootprintTriangles > 0)
         {
             const FTransform Original = DiagnosticCapture->GetRelativeTransform();
             DiagnosticCapture->bCaptureEveryFrame = false;
@@ -1162,6 +1177,10 @@ void AVPAdenStoryGameMode::RunDiagnostic()
                 FRotator(-61., Street.Rotation().Yaw, 0.));
             DiagnosticCapture->CaptureScene();
             bPassed = ReadFrame(TEXT("aden-ground-detail")) && bPassed;
+            DiagnosticCapture->SetWorldLocationAndRotation(Road.Edge - Road.Across * 132. + FVector(0., 0., 180.),
+                FRotator(-54., Road.Across.Rotation().Yaw, 0.));
+            DiagnosticCapture->CaptureScene();
+            bPassed = ReadFrame(TEXT("aden-road-shoulder")) && bPassed;
             const auto& ActiveLeg = Source->CampaignLeg(Progress);
             const FVector StationFront = (ActiveLeg.Last() - ActiveLeg[ActiveLeg.Num() - 2]).GetSafeNormal2D();
             const FVector StationFace = AtlasState->Objective + FVector(0., 0., -9.);

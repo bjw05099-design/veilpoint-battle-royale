@@ -38,6 +38,11 @@ vertical corrections using normals read from the actual cooked terrain.
 On playable Aden terrain, each contact blends the soil and stone clips
 according to the angle of the supporting surface. The clips are illustrative
 and the blend follows the same slope rule used by the terrain material.
+Within the registered street area, an additional asphalt layer uses the widest
+coverage at the supporting hit point. The editor uses the same segment and
+shoulder calculation for the pavement mask. The cooked check traces all 853
+segment centres, samples the falloff in each of the three road classes and
+checks that a hit on the western extension uses the natural surface mix.
 The rendered camera eases discrete steps on static support. It follows the
 solved slope directly and limits any step easing to eight centimetres. A short
 clearance sweep protects the view near an overhang. The movement capsule and
