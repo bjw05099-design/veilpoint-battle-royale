@@ -27,6 +27,8 @@ FString SmokeDirectory()
 {
     if (FParse::Param(FCommandLine::Get(), TEXT("VPLabSmoke")))
         return FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Automation/TraversalLabSmoke"));
+    if (FParse::Param(FCommandLine::Get(), TEXT("VPHingeSmoke")))
+        return FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Automation/HingeLabSmoke"));
     if (FParse::Param(FCommandLine::Get(), TEXT("VPAdenSmoke")))
         return FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Automation/AdenSmoke"));
     return FPaths::Combine(FPaths::ProjectSavedDir(), FParse::Param(FCommandLine::Get(), TEXT("VPWindowCapture")) ? TEXT("Automation/WindowVisualSmoke") : TEXT("Automation/VisualSmoke"));
