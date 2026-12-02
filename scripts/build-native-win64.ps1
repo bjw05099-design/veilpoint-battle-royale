@@ -7,6 +7,7 @@ param(
     [ValidateSet('Development','Shipping')][string]$Configuration='Development',
     [string]$ArchiveDirectory='',
     [switch]$PreflightOnly,
+    [switch]$WorkshopLabOnly,
     [switch]$AllowEngineEntrySmokeTest
 )
 
@@ -39,10 +40,18 @@ if ([int]$version.MajorVersion -ne 5 -or [int]$version.MinorVersion -ne 8) {
     Fail "Installed engine is $($version.MajorVersion).$($version.MinorVersion); expected 5.8. No build attempted."
 }
 
-$mapSetting=Get-Content -LiteralPath $config |
-    Where-Object { $_ -match '^\s*GameDefaultMap\s*=' } | Select-Object -First 1
-if (!$mapSetting) { Fail 'GameDefaultMap is missing; a packaged build could start blank.' }
-$map=($mapSetting -split '=',2)[1].Trim()
+$workshopMap='/Game/Maps/HingeLab'
+if ($WorkshopLabOnly) {
+    $map=$workshopMap
+} else {
+    $mapSetting=Get-Content -LiteralPath $config |
+        Where-Object { $_ -match '^\s*GameDefaultMap\s*=' } | Select-Object -First 1
+    if (!$mapSetting) { Fail 'GameDefaultMap is missing; a packaged build could start blank.' }
+    $map=($mapSetting -split '=',2)[1].Trim()
+}
+if ($map -eq $workshopMap -and $Configuration -ne 'Development') {
+    Fail 'The hinge workshop is a Development map.'
+}
 if ($map -eq '/Engine/Maps/Entry') {
     if ($Configuration -eq 'Shipping') {
         Fail 'The stock Engine Entry map is never eligible for a Shipping build. Author and configure a real playable level.'
@@ -122,7 +131,11 @@ if ($map -eq '/Game/Maps/CH01_Aden' -and $Configuration -eq 'Development') {
         $labProof.mapSha256 -cne (Get-NativeBuildSha256 $lab) -or [int64]$labProof.mapBytes -ne (Get-Item -LiteralPath $lab).Length) {
         Fail 'Traversal lab level differs from the editor save receipt.'
     }
-    $cookMaps+='+/Game/Maps/CH01_Coast+/Game/Maps/BR_Development+/Game/Maps/TraversalLab'
+    $workshop=Join-Path $repo 'Unreal/Veilpoint/Content/Maps/HingeLab.umap'
+    if (!(Test-Path -LiteralPath $workshop -PathType Leaf)) {
+        Fail 'Missing the native hinge workshop level.'
+    }
+    $cookMaps+="+/Game/Maps/CH01_Coast+/Game/Maps/BR_Development+/Game/Maps/TraversalLab+$workshopMap"
 }
 $arguments=@(
     'BuildCookRun',
@@ -169,12 +182,15 @@ $windowsRoot=Join-Path $archive 'Windows'
 if (Test-Path -LiteralPath (Join-Path $windowsRoot 'Veilpoint.exe') -PathType Leaf) {
     # Keep log discovery beside the copied package, including OneDrive desktops.
     # ASCII helpers avoid Windows PowerShell 5.1/cmd encoding ambiguity.
-    @'
+    $launchMap=if ($map -eq $workshopMap) { " $workshopMap" } else { '' }
+    $playLauncher=@'
 @echo off
 setlocal
 if not exist "%~dp0Veilpoint\Saved\Logs" mkdir "%~dp0Veilpoint\Saved\Logs"
-start "" "%~dp0Veilpoint.exe" -abslog="%~dp0Veilpoint\Saved\Logs\Veilpoint.log"
-'@ | Set-Content -LiteralPath (Join-Path $windowsRoot 'PLAY_VEILPOINT.cmd') -Encoding ASCII
+start "" "%~dp0Veilpoint.exe"{MAP} -abslog="%~dp0Veilpoint\Saved\Logs\Veilpoint.log"
+'@
+    $playLauncher.Replace('{MAP}', $launchMap) |
+        Set-Content -LiteralPath (Join-Path $windowsRoot 'PLAY_VEILPOINT.cmd') -Encoding ASCII
     @'
 @echo off
 if exist "%~dp0Veilpoint\Saved\Logs" (
@@ -184,13 +200,21 @@ if exist "%~dp0Veilpoint\Saved\Logs" (
   pause
 )
 '@ | Set-Content -LiteralPath (Join-Path $windowsRoot 'OPEN_LOGS.cmd') -Encoding ASCII
-    if ($cookMaps -like '*/Game/Maps/TraversalLab') {
+    if ($cookMaps.Split('+') -contains '/Game/Maps/TraversalLab') {
         @'
 @echo off
 setlocal
 if not exist "%~dp0Veilpoint\Saved\Logs" mkdir "%~dp0Veilpoint\Saved\Logs"
 start "" "%~dp0Veilpoint.exe" /Game/Maps/TraversalLab -abslog="%~dp0Veilpoint\Saved\Logs\TraversalLab.log"
 '@ | Set-Content -LiteralPath (Join-Path $windowsRoot 'PLAY_TRAVERSAL_LAB.cmd') -Encoding ASCII
+    }
+    if ($cookMaps.Split('+') -contains $workshopMap) {
+        @'
+@echo off
+setlocal
+if not exist "%~dp0Veilpoint\Saved\Logs" mkdir "%~dp0Veilpoint\Saved\Logs"
+start "" "%~dp0Veilpoint.exe" /Game/Maps/HingeLab -abslog="%~dp0Veilpoint\Saved\Logs\HingeLab.log"
+'@ | Set-Content -LiteralPath (Join-Path $windowsRoot 'PLAY_HINGE_LAB.cmd') -Encoding ASCII
     }
     [ordered]@{schema='veilpoint-packaged-build-v1';sourceSha=(git -C $repo rev-parse HEAD);map=$map;engine='5.8';humanInputVerified=$false} |
         ConvertTo-Json | Set-Content -LiteralPath (Join-Path $windowsRoot 'BUILD_INFO.json') -Encoding UTF8

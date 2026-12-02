@@ -70,6 +70,26 @@ to tune the rate at which it settles. The diagnostic checks the actual
 centre of mass on nonuniformly scaled, rotating props and measures the effect
 of each damping setting independently of gravity and contact.
 
+`VPHingedDoor` constrains a Chaos rigid body at a fixed pivot and applies an
+impulse near the handle. Author the leaf dimensions, mass, swing limit and
+contact material in Unreal. Allow the hinge-side margin to clear the rotating
+leaf thickness in both directions. An optional delayed closer gives the player
+time to pass before enabling the angular drive. Reset checks the closed leaf
+volume for blocking bodies before moving it.
+
+Open `/Game/Maps/HingeLab` in Unreal Editor or run `PLAY_HINGE_LAB.cmd` from the
+Windows Development package. Use 1–4 to select the light leaf, heavy leaf,
+closer or fixed bumper, aim at the leaf and press F. F6 returns the player to
+the first bay and resets the leaves. The 140 cm leaves, 24 and 54 kg masses,
+limits and closer tuning are authored workshop fixtures.
+
+The `-WorkshopLabOnly` switch on `scripts/build-native-win64.ps1` packages the
+workshop for Windows Development. `scripts/test-native-hinge-lab.ps1` measures
+the four bodies at fixed 30, 60 and 120 Hz game ticks. The test checks closed
+capsule collision, player passage before the closer returns, actual bumper
+contact, a push from the reverse side and an occupied reset. It also captures
+the open passage and workshop from the 60 Hz GPU run.
+
 The Windows Development package includes `PLAY_TRAVERSAL_LAB.cmd`. The separate
 metric course uses the same character movement and Chaos prop actors as the game.
 Walk up the seven steps on the left or take the ramp on the right to reach the
