@@ -68,6 +68,7 @@ struct FVPAdenRoadSurfaceCheck
     int32 GroundedCentres = 0;
     int32 ShoulderGroups = 0;
     int32 CoverageMips = 0;
+    int32 MaterialSectors = 0;
     bool bPackedTextures = false;
     bool bNaturalGroundOutside = false;
     FVector Edge = FVector::ZeroVector;
@@ -112,6 +113,7 @@ public:
     FVPAdenRegionalCheck VerifyRegionalTiles() const;
     FVPAdenTerrainCheck VerifyTerrainSectors() const;
     bool VerifyTerrainMaterials() const;
+    bool VerifyFootprintFinish() const;
     FVPAdenRoadSurfaceCheck VerifyRoadSurface() const;
     bool VerifyPropFinishes() const;
     int32 RoadOverlayTriangles() const { return RoadTriangleCount; }
@@ -136,6 +138,9 @@ public:
 
     UPROPERTY(EditAnywhere, Category="Aden surface")
     TObjectPtr<UMaterialInterface> RoadTerrainMaterial;
+
+    UPROPERTY(EditAnywhere, Category="Aden surface")
+    TObjectPtr<UMaterialInterface> FootprintTerrainMaterial;
 
     UFUNCTION(BlueprintCallable, Category="Aden surface")
     bool BakeRoadCoverage() const;
@@ -197,6 +202,7 @@ public:
     TArray<TObjectPtr<USoundBase>> PrologueBeds;
 
 private:
+    bool SectorUsesRoadMaterial(int32 X, int32 Y) const;
     void CreateFieldStations();
     void CreateRescueProps();
     UPROPERTY(Transient)

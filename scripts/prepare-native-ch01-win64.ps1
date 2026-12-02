@@ -108,7 +108,9 @@ Write-Host '[VEILPOINT] Running documented UnrealEditor-Cmd.exe ExecutePythonScr
 $before=$ErrorActionPreference
 $ErrorActionPreference='Continue'
 try {
-    & $editor $project "-ExecutePythonScript=`"$author`"" '-Unattended' '-NoSplash' '-NoSound' '-stdout' '-FullStdOutLogOutput' 2>&1 |
+    # Unreal parses backslash-u sequences in this command line argument.
+    $authorArgument=$author.Replace('\','/')
+    & $editor $project "-ExecutePythonScript=`"$authorArgument`"" '-Unattended' '-NoSplash' '-NoSound' '-stdout' '-FullStdOutLogOutput' 2>&1 |
         Tee-Object -FilePath $authorLog
     $editorExit=$LASTEXITCODE
 }
@@ -162,7 +164,7 @@ if ($adenProof.schema -ne 'veilpoint-native-aden-authoring-v1' -or
     $adenProof.map -ne '/Game/Maps/CH01_Aden' -or $adenProof.gameMode -ne '/Script/Veilpoint.VPAdenStoryGameMode' -or
     $adenProof.savedReloadVerified -ne $true -or $adenProof.sourceActorCount -ne 1 -or $adenProof.atlasTextureCount -ne 4 -or $adenProof.fieldAudioCount -ne 8 -or
     $adenProof.groundDetailTextures -ne 6 -or $adenProof.prologueVoiceCount -ne 10 -or $adenProof.prologueBedCount -ne 17 -or
-    $adenProof.roadSurfaceTextures -ne 3 -or $adenProof.asphaltFootstepClips -ne 3 -or
+    $adenProof.roadSurfaceTextures -ne 3 -or $adenProof.asphaltFootstepClips -ne 3 -or $adenProof.footprintFinishSaved -ne $true -or
     $adenProof.terrainMaterialsSaved -ne $true -or $adenProof.fieldStationSaved -ne $true -or $adenProof.propFinishSaved -ne $true -or
     $adenProof.mapSha256 -cne $adenSha -or [int64]$adenProof.mapBytes -ne (Get-Item -LiteralPath $adenMap).Length) {
     Fail 'Sourced Aden map receipt fails byte-level verification.'

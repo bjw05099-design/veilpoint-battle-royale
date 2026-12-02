@@ -61,6 +61,21 @@ double FNetwork::WeightAt(const FVector2D& Point) const
     return Weight;
 }
 
+bool FNetwork::Overlaps(const FBox2D& Area) const
+{
+    for (const auto& Segment : Segments)
+    {
+        const double Pad = Segment.HalfWidth + ShoulderHalfBandCm;
+        const FBox2D Footprint(
+            FVector2D(FMath::Min(Segment.Start.X, Segment.End.X) - Pad,
+                FMath::Min(Segment.Start.Y, Segment.End.Y) - Pad),
+            FVector2D(FMath::Max(Segment.Start.X, Segment.End.X) + Pad,
+                FMath::Max(Segment.Start.Y, Segment.End.Y) + Pad));
+        if (Area.Intersect(Footprint)) return true;
+    }
+    return false;
+}
+
 #if WITH_EDITOR
 bool FNetwork::BakeCoveragePng(const FString& Filename) const
 {

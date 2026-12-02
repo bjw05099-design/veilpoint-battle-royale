@@ -34,6 +34,7 @@ class FNetwork
 public:
     void Add(const FVector2D& Start, const FVector2D& End, VPAdenRoads::EGroup Group);
     double WeightAt(const FVector2D& Point) const;
+    bool Overlaps(const FBox2D& Area) const;
     TConstArrayView<FSegment> GetSegments() const { return Segments; }
 
 #if WITH_EDITOR

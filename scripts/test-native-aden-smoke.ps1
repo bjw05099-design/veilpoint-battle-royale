@@ -97,6 +97,7 @@ if ($report.roadOverlayTriangles -ne 0 -or $report.roadJoinTriangles -ne 0 -or
     $report.roadSurfaceSegments -ne 853 -or $report.roadGroundedCentres -ne $report.roadSurfaceSegments -or
     $report.roadShoulderGroups -ne 3 -or $report.roadCoverageTexturesVerified -ne $true -or
     $report.roadCoverageMips -lt 2 -or $report.roadCoverageNaturalGroundVerified -ne $true -or
+    $report.roadMaterialSectors -lt 17 -or $report.roadMaterialSectors -ge 49 -or
     $report.adenAsphaltStepClipsStaged -ne $true) {
     throw 'Aden roads failed terrain material coverage or grounded surface selection.'
 }
@@ -104,7 +105,7 @@ if ($report.footprintOverlayTriangles -lt 4865 -or
     $null -eq $report.overlayMaxGapErrorCm -or $report.overlayMaxGapErrorCm -gt 0.02) {
     throw 'Aden footprint overlays do not conform to the playable surface.'
 }
-if ($report.filledFootprints -ne 4865 -or $report.footprintFillTriangles -lt 4865) {
+if ($report.filledFootprints -ne 4865 -or $report.footprintFillTriangles -lt 4865 -or $report.footprintFinishVerified -ne $true) {
     throw 'Aden ground fill did not cover every registered civilian footprint.'
 }
 $surfaceTotal = $report.roadOverlayTriangles + $report.footprintOverlayTriangles + $report.footprintFillTriangles

@@ -577,7 +577,8 @@ int32 AddDrapedSurface(const FGeometry& Geometry, const std::array<VPAdenAtlas::
 }
 
 int32 AddShapeOutlines(const FGeometry& Geometry, const FShapes& Shapes, bool bFootprints,
-    TArray<FMesh>& Surfaces, double& MaxGapError, int32* JoinTriangles = nullptr)
+    TArray<FMesh>& Surfaces, double& MaxGapError, int32* JoinTriangles = nullptr,
+    FLinearColor FootprintTint = FLinearColor(.49f, .15f, .06f, 0.f))
 {
     const double HalfWidth = bFootprints ? 14. : 21.;
     const double Lift = bFootprints ? 8. : 10.;
@@ -588,7 +589,7 @@ int32 AddShapeOutlines(const FGeometry& Geometry, const FShapes& Shapes, bool bF
         const auto& Shape = Shapes[ShapeIndex];
         const auto Highway = bFootprints ? VPAdenRoads::EHighway::None : VPAdenRoads::SourceClasses[ShapeIndex];
         const auto Stroke = VPAdenRoads::Stroke(VPAdenRoads::Group(Highway));
-        const FLinearColor Color = bFootprints ? FLinearColor(.49f, .15f, .06f, 0.f)
+        const FLinearColor Color = bFootprints ? FootprintTint
             : FLinearColor(Stroke.Red, Stroke.Green, Stroke.Blue, 0.f);
         const int32 Segments = Shape.Num() - (bFootprints ? 0 : 1);
         FVector2D PreviousLeft = FVector2D::ZeroVector;
@@ -624,9 +625,9 @@ int32 AddShapeOutlines(const FGeometry& Geometry, const FShapes& Shapes, bool bF
     return Added;
 }
 
-int32 AddFootprintFill(const FGeometry& Geometry, TArray<FMesh>& Surfaces, double& MaxGapError, int32& FaceCount)
+int32 AddFootprintFill(const FGeometry& Geometry, TArray<FMesh>& Surfaces, double& MaxGapError, int32& FaceCount,
+    const FLinearColor& FillTint)
 {
-    const FLinearColor FillTint(.24f, .17f, .12f, 0.f);
     int32 Filled = 0;
     TArray<VPAdenAtlas::FPoint, TInlineAllocator<32>> Ring;
     for (const auto& Shape : Geometry.Footprints)
@@ -728,6 +729,17 @@ bool AVPAdenSourceWorld::BakeRoadCoverage() const
 #endif
 }
 
+bool AVPAdenSourceWorld::SectorUsesRoadMaterial(int32 X, int32 Y) const
+{
+    using namespace VPAdenWorld;
+    if (!RoadTerrainMaterial || X < WestCells / SectorCells) return false;
+    constexpr double SectorSize = SectorCells * Spacing;
+    // Include one source grid step beyond the edge for filtered distant coverage.
+    const FVector2D Northwest(VPAdenAtlas::Playable.West + X * SectorSize, OriginY + Y * SectorSize);
+    const FVector2D Pad(Spacing, Spacing);
+    return RoadNetwork.Overlaps(FBox2D(Northwest - Pad, Northwest + FVector2D(SectorSize, SectorSize) + Pad));
+}
+
 bool AVPAdenSourceWorld::BuildSource()
 {
     using namespace VPAdenWorld;
@@ -777,30 +789,29 @@ bool AVPAdenSourceWorld::BuildSource()
         Mesh->SetVisibility(bVisible);
         return Mesh;
     };
-    auto* LocalMaterial = UMaterialInstanceDynamic::Create(
-        RoadTerrainMaterial ? RoadTerrainMaterial.Get() : VertexColorMaterial.Get(), this);
+    auto* LocalMaterial = UMaterialInstanceDynamic::Create(VertexColorMaterial, this);
     auto* WestMaterial = UMaterialInstanceDynamic::Create(VertexColorMaterial, this);
     auto* RegionalMaterial = UMaterialInstanceDynamic::Create(Background, this);
-    if (!LocalMaterial || !WestMaterial || !RegionalMaterial) return false;
-    if (GroundNormal && GroundRoughness)
+    auto* StreetMaterial = RoadTerrainMaterial ? UMaterialInstanceDynamic::Create(RoadTerrainMaterial, this) : nullptr;
+    if (!LocalMaterial || !WestMaterial || !RegionalMaterial || (RoadTerrainMaterial && !StreetMaterial)) return false;
+    for (auto* Material : {LocalMaterial, WestMaterial, StreetMaterial})
     {
-        for (auto* Material : {LocalMaterial, WestMaterial})
+        if (!Material || !GroundNormal || !GroundRoughness) continue;
+        Material->SetTextureParameterValue(TEXT("AdenGroundNormal"), GroundNormal);
+        Material->SetTextureParameterValue(TEXT("AdenGroundRoughness"), GroundRoughness);
+        if (GroundColorVariation)
+            Material->SetTextureParameterValue(TEXT("AdenGroundColorVariation"), GroundColorVariation);
+        if (RockNormal && RockRoughness && RockColorVariation)
         {
-            Material->SetTextureParameterValue(TEXT("AdenGroundNormal"), GroundNormal);
-            Material->SetTextureParameterValue(TEXT("AdenGroundRoughness"), GroundRoughness);
-            if (GroundColorVariation)
-                Material->SetTextureParameterValue(TEXT("AdenGroundColorVariation"), GroundColorVariation);
-            if (RockNormal && RockRoughness && RockColorVariation)
-            {
-                Material->SetTextureParameterValue(TEXT("AdenRockNormal"), RockNormal);
-                Material->SetTextureParameterValue(TEXT("AdenRockRoughness"), RockRoughness);
-                Material->SetTextureParameterValue(TEXT("AdenRockColorVariation"), RockColorVariation);
-            }
-            Material->SetScalarParameterValue(TEXT("AdenGroundDetailStrength"), .74f);
+            Material->SetTextureParameterValue(TEXT("AdenRockNormal"), RockNormal);
+            Material->SetTextureParameterValue(TEXT("AdenRockRoughness"), RockRoughness);
+            Material->SetTextureParameterValue(TEXT("AdenRockColorVariation"), RockColorVariation);
         }
+        Material->SetScalarParameterValue(TEXT("AdenGroundDetailStrength"), .74f);
     }
     WestMaterial->SetTextureParameterValue(TEXT("AdenRelief"), WestAtlas);
     RegionalMaterial->SetTextureParameterValue(TEXT("AdenRelief"), RegionalAtlas);
+    if (StreetMaterial) RoadNetwork = BuildRoadNetwork(Geometry.Roads);
     const FMesh Terrain = TerrainMesh(Geometry, WestHeights);
     TerrainCollision = AddMesh(Terrain, true, false);
     AtlasContourSectors = BuildAtlasContours(Terrain);
@@ -811,8 +822,10 @@ bool AVPAdenSourceWorld::BuildSource()
         for (int32 X = 0; X < GroundSectorsX; ++X)
         {
             const bool bWest = X < WestCells / SectorCells;
+            auto* Material = bWest ? WestMaterial : LocalMaterial;
+            if (SectorUsesRoadMaterial(X, Y)) Material = StreetMaterial;
             TerrainSectors.Add(AddMesh(TerrainRenderSector(Terrain, X, Y), false, true,
-                bWest ? VPAdenAtlas::West : VPAdenAtlas::Local, bWest ? WestMaterial : LocalMaterial, true));
+                bWest ? VPAdenAtlas::West : VPAdenAtlas::Local, Material, true));
         }
     }
     VPAdenRegionalGrid::FSteps RegionalSteps{};
@@ -827,19 +840,20 @@ bool AVPAdenSourceWorld::BuildSource()
     }
     TArray<FMesh> Surfaces;
     Surfaces.SetNum(SurfaceSectors);
-    if (RoadTerrainMaterial)
-        RoadNetwork = BuildRoadNetwork(Geometry.Roads);
-    else
+    auto* FootprintMaterial = StreetMaterial ? FootprintTerrainMaterial.Get() : nullptr;
+    const FLinearColor Border = FootprintMaterial ? FLinearColor(.37f, .31f, .245f, 0.f) : FLinearColor(.49f, .15f, .06f, 0.f);
+    const FLinearColor Fill = FootprintMaterial ? FLinearColor(.21f, .174f, .137f, 0.f) : FLinearColor(.24f, .17f, .12f, 0.f);
+    if (!StreetMaterial)
         RoadTriangleCount = AddShapeOutlines(Geometry, Geometry.Roads, false, Surfaces, MaxOverlayGapError, &RoadJoinTriangles);
-    FootprintTriangleCount = AddShapeOutlines(Geometry, Geometry.Footprints, true, Surfaces, MaxOverlayGapError);
-    FilledFootprintCount = AddFootprintFill(Geometry, Surfaces, MaxOverlayGapError, FootprintFillTriangleCount);
+    FootprintTriangleCount = AddShapeOutlines(Geometry, Geometry.Footprints, true, Surfaces, MaxOverlayGapError, nullptr, Border);
+    FilledFootprintCount = AddFootprintFill(Geometry, Surfaces, MaxOverlayGapError, FootprintFillTriangleCount, Fill);
     for (auto& Surface : Surfaces)
     {
         if (Surface.Triangles.IsEmpty()) continue;
         ++OverlaySectorCount;
         LargestOverlaySector = FMath::Max(LargestOverlaySector, Surface.Triangles.Num() / 3);
         Surface.ReverseRenderWinding();
-        AddMesh(Surface, false, true)->SetCastShadow(false);
+        AddMesh(Surface, false, true, VPAdenAtlas::Local, FootprintMaterial)->SetCastShadow(false);
     }
     const auto BlockerMeshes = FootprintBlockers(Geometry, BlockerProbes, BlockerSeamProbes, MaxBlockerBaseError);
     FootprintCollisions.SetNum(SurfaceSectors);
@@ -1035,6 +1049,7 @@ bool AVPAdenSourceWorld::VerifyTerrainMaterials() const
     const auto* Detail = VertexColorMaterial->GetBaseMaterial();
     const auto* RoadDetail = RoadTerrainMaterial ? RoadTerrainMaterial->GetBaseMaterial() : Detail;
     const auto* Background = BackdropMaterial->GetBaseMaterial();
+    const auto* Footprints = RoadTerrainMaterial && FootprintTerrainMaterial ? FootprintTerrainMaterial->GetBaseMaterial() : Background;
     if (!Detail || !RoadDetail || !Background || Detail == Background || RoadDetail == Background) return false;
 
     TArray<UProceduralMeshComponent*> Meshes;
@@ -1045,16 +1060,35 @@ bool AVPAdenSourceWorld::VerifyTerrainMaterials() const
         if (!Mesh->IsVisible()) continue;
         auto* Material = Mesh->GetMaterial(0);
         const int32 Sector = TerrainSectors.IndexOfByKey(Mesh);
-        const auto* Expected = Background;
+        const auto* Expected = RegionalTiles.Contains(Mesh) ? Background : Footprints;
         if (Sector != INDEX_NONE)
-            Expected = Sector % VPAdenWorld::GroundSectorsX < VPAdenWorld::WestCells / VPAdenWorld::SectorCells
-                ? Detail : RoadDetail;
+            Expected = SectorUsesRoadMaterial(Sector % VPAdenWorld::GroundSectorsX, Sector / VPAdenWorld::GroundSectorsX)
+                ? RoadDetail : Detail;
         if (!Material || Material->GetBaseMaterial() != Expected) return false;
         if (Sector != INDEX_NONE) ++GroundCount;
         else ++BackgroundCount;
     }
     return GroundCount == TerrainSectors.Num() && GroundCount > 0
         && BackgroundCount == RegionalTiles.Num() + OverlaySectorCount && BackgroundCount > 0;
+}
+
+bool AVPAdenSourceWorld::VerifyFootprintFinish() const
+{
+    UTexture* Texture = nullptr;
+    if (!RoadTerrainMaterial || !FootprintTerrainMaterial ||
+        !FootprintTerrainMaterial->GetTextureParameterValue(FMaterialParameterInfo(TEXT("PavingDetail")), Texture)
+        || !Texture || Texture->GetFName() != FName(TEXT("T_VPPavingDetail"))) return false;
+
+    int32 Rendered = 0;
+    TArray<UProceduralMeshComponent*> Meshes;
+    GetComponents(Meshes);
+    for (const auto* Mesh : Meshes)
+    {
+        if (!Mesh->IsVisible() || Mesh->GetMaterial(0) != FootprintTerrainMaterial.Get()) continue;
+        if (Mesh->GetCollisionEnabled() != ECollisionEnabled::NoCollision) return false;
+        ++Rendered;
+    }
+    return Rendered > 0 && Rendered == OverlaySectorCount;
 }
 
 FVPAdenRoadSurfaceCheck AVPAdenSourceWorld::VerifyRoadSurface() const
@@ -1075,6 +1109,13 @@ FVPAdenRoadSurfaceCheck AVPAdenSourceWorld::VerifyRoadSurface() const
         && Coverage->GetSizeY() == VPAdenRoadSurface::CoverageResolution && Coverage->GetPixelFormat() == PF_BC4
         && AsphaltNormal && AsphaltNormal->GetPixelFormat() == PF_BC5 && AsphaltFinish;
     Result.CoverageMips = Coverage ? Coverage->GetNumMips() : 0;
+    const auto* RoadBase = RoadTerrainMaterial->GetBaseMaterial();
+    for (const auto& Sector : TerrainSectors)
+    {
+        const auto* Material = Sector ? Sector->GetMaterial(0) : nullptr;
+        if (Material && Material->GetBaseMaterial() == RoadBase)
+            ++Result.MaterialSectors;
+    }
 
     const auto Contact = [this](const FVector2D& Point, FVector& Ground, double& Weight)
     {

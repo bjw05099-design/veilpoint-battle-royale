@@ -1122,11 +1122,13 @@ void AVPAdenStoryGameMode::RunDiagnostic()
         Report->SetBoolField(TEXT("roadCoverageTexturesVerified"), Road.bPackedTextures);
         Report->SetBoolField(TEXT("roadCoverageNaturalGroundVerified"), Road.bNaturalGroundOutside);
         Report->SetNumberField(TEXT("roadCoverageMips"), Road.CoverageMips);
+        Report->SetNumberField(TEXT("roadMaterialSectors"), Road.MaterialSectors);
         Report->SetNumberField(TEXT("roadSurfaceSegments"), Road.Segments);
         Report->SetNumberField(TEXT("roadGroundedCentres"), Road.GroundedCentres);
         Report->SetNumberField(TEXT("roadShoulderGroups"), Road.ShoulderGroups);
         bPassed = bPassed && Road.Segments >= 183 && Road.GroundedCentres == Road.Segments
             && Road.ShoulderGroups == 3 && Road.bPackedTextures && Road.CoverageMips > 1
+            && Road.MaterialSectors > 0 && Road.MaterialSectors < 49
             && Road.bNaturalGroundOutside && bAsphaltStepClips && RoadTriangles == 0;
         Report->SetNumberField(TEXT("adenMinStoneStepWeight"), Terrain.MinStoneStepWeight);
         Report->SetNumberField(TEXT("adenMaxStoneStepWeight"), Terrain.MaxStoneStepWeight);
@@ -1144,6 +1146,9 @@ void AVPAdenStoryGameMode::RunDiagnostic()
         Report->SetBoolField(TEXT("terrainDetailAssetsStaged"), Source->GroundNormal && Source->GroundRoughness
             && Source->GroundColorVariation && Source->RockNormal && Source->RockRoughness && Source->RockColorVariation);
         Report->SetBoolField(TEXT("terrainMaterialSplitVerified"), Source->VerifyTerrainMaterials());
+        const bool bFootprintFinish = Source->VerifyFootprintFinish();
+        Report->SetBoolField(TEXT("footprintFinishVerified"), bFootprintFinish);
+        bPassed = bPassed && bFootprintFinish;
         Report->SetBoolField(TEXT("propFinishesVerified"), Source->VerifyPropFinishes());
         Report->SetNumberField(TEXT("terrainMaxCollisionErrorCm"), Terrain.MaxCollisionError);
         Report->SetNumberField(TEXT("roadOverlayTriangles"), RoadTriangles);

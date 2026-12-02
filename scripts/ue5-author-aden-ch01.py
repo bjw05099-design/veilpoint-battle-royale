@@ -12,6 +12,7 @@ ADEN_PACKAGE = "/Game/Maps/CH01_Aden"
 ADEN_MATERIAL = "/Game/Materials/M_AdenSourceVertex"
 ADEN_ROAD_MATERIAL = "/Game/Materials/M_AdenSourceRoad"
 ADEN_BACKDROP_MATERIAL = "/Game/Materials/M_AdenSourceBackdrop"
+ADEN_FOOTPRINT_MATERIAL = "/Game/Materials/M_AdenFootprintPaving"
 ADEN_MODE = "/Script/Veilpoint.VPAdenStoryGameMode"
 ADEN_ACTOR = "/Script/Veilpoint.VPAdenSourceWorld"
 ATLAS_PACKAGE = "/Game/Maps/AdenAtlas"
@@ -427,9 +428,28 @@ def create_terrain_material(path, relief, detail=None, road_textures=None):
     return material
 
 
-def author_aden_ch01(configure_daylight, verify_saved_daylight):
+def create_footprint_material(paving, connect_metric_paving):
+    package, name = ADEN_FOOTPRINT_MATERIAL.rsplit("/", 1)
+    material = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+        name, package, unreal.Material, unreal.MaterialFactoryNew())
+    if not material:
+        raise RuntimeError("Cannot create the Aden footprint finish")
+    material.set_editor_property("two_sided", True)
+    graph = unreal.MaterialEditingLibrary
+    tint = graph.create_material_expression(material, unreal.MaterialExpressionVertexColor)
+    albedo, roughness = connect_metric_paving(material, tint, paving, False)
+    if not graph.connect_material_property(albedo, "", unreal.MaterialProperty.MP_BASE_COLOR) or not (
+            graph.connect_material_property(roughness, "", unreal.MaterialProperty.MP_ROUGHNESS)):
+        raise RuntimeError("Cannot connect the Aden footprint finish")
+    graph.recompile_material(material)
+    if not unreal.EditorAssetLibrary.save_loaded_asset(material):
+        raise RuntimeError("Cannot save the Aden footprint finish")
+    return material
+
+
+def author_aden_ch01(configure_daylight, verify_saved_daylight, connect_metric_paving):
     assets = unreal.EditorAssetLibrary
-    packages = (ADEN_PACKAGE, ADEN_MATERIAL, ADEN_BACKDROP_MATERIAL, ADEN_ROAD_MATERIAL)
+    packages = (ADEN_PACKAGE, ADEN_MATERIAL, ADEN_BACKDROP_MATERIAL, ADEN_ROAD_MATERIAL, ADEN_FOOTPRINT_MATERIAL)
     if any(assets.does_asset_exist(path) for path in packages):
         raise RuntimeError("Aden map or material exists; use a clean authoring checkout")
     mode, source_class = unreal.load_class(None, ADEN_MODE), unreal.load_class(None, ADEN_ACTOR)
@@ -459,12 +479,17 @@ def author_aden_ch01(configure_daylight, verify_saved_daylight):
     source = actors.spawn_actor_from_class(source_class, origin, unreal.Rotator())
     if not source:
         raise RuntimeError("Cannot place native Aden source actor")
+    paving = assets.load_asset("/Game/Materials/SurfaceDetails/T_VPPavingDetail")
+    if not isinstance(paving, unreal.Texture2D):
+        raise RuntimeError("The shared metric paving texture must be authored before Aden")
+    footprint_material = create_footprint_material(paving, connect_metric_paving)
     road_textures = import_road_detail(source)
     road_material = create_terrain_material(ADEN_ROAD_MATERIAL, atlas["local_atlas"], ground_detail, road_textures)
     road_steps = import_road_audio()
     source.set_editor_property("vertex_color_material", material)
     source.set_editor_property("backdrop_material", backdrop)
     source.set_editor_property("road_terrain_material", road_material)
+    source.set_editor_property("footprint_terrain_material", footprint_material)
     source.set_editor_property("asphalt_step_sounds", road_steps)
     source.set_editor_property("station_mesh", station_mesh)
     source.set_editor_property("station_material", station_material)
@@ -491,7 +516,7 @@ def author_aden_ch01(configure_daylight, verify_saved_daylight):
     if len(reloaded) != 1:
         raise RuntimeError("Reloaded Aden map must reference one registered source")
     for prop, expected in (("vertex_color_material", material), ("backdrop_material", backdrop),
-                           ("road_terrain_material", road_material)):
+                           ("road_terrain_material", road_material), ("footprint_terrain_material", footprint_material)):
         saved_material = reloaded[0].get_editor_property(prop)
         if not saved_material or saved_material.get_path_name() != expected.get_path_name():
             raise RuntimeError("Reloaded Aden map lost its cooked material reference: " + prop)
@@ -504,6 +529,10 @@ def author_aden_ch01(configure_daylight, verify_saved_daylight):
         if not observed or observed.get_path_name() != texture.get_path_name():
             raise RuntimeError("Reloaded Aden map lost a ground or atlas texture: " + prop)
     station = reloaded[0]
+    saved_footprint = station.get_editor_property("footprint_terrain_material")
+    saved_paving = graph.get_material_default_texture_parameter_value(saved_footprint, "PavingDetail")
+    if not saved_paving or saved_paving.get_path_name() != paving.get_path_name():
+        raise RuntimeError("Reloaded Aden footprint material lost the shared paving texture")
     saved_road = station.get_editor_property("road_terrain_material")
     for name, texture in road_textures.items():
         saved_texture = graph.get_material_default_texture_parameter_value(saved_road, name)
@@ -539,6 +568,7 @@ def author_aden_ch01(configure_daylight, verify_saved_daylight):
                "sourceActorCount": len(reloaded), "atlasTextureCount": len(atlas), "groundDetailTextures": len(ground_detail),
                "terrainMaterialsSaved": True,
                "roadSurfaceTextures": len(road_textures), "asphaltFootstepClips": len(asphalt_steps),
+               "footprintFinishSaved": True,
                "propFinishSaved": True,
                "fieldAudioCount": 8,
                "prologueVoiceCount": len(voice), "prologueBedCount": len(beds),
