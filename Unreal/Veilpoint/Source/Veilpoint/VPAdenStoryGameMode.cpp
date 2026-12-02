@@ -69,9 +69,20 @@ const TCHAR* SignalWarning()
 }
 
 #if !UE_BUILD_SHIPPING
-bool VerifyRoadBraking(UWorld& World, const FVPAdenRoadSurfaceCheck& Road, FJsonObject& Report)
+bool VerifyRoadBraking(UWorld& World, const AVPAdenSourceWorld& Source, const FVPAdenRoadSurfaceCheck& Road,
+    FJsonObject& Report)
 {
     if (Road.Across.IsZero()) return false;
+    const FVector Samples[] = {Road.Centre.ImpactPoint, Road.Shoulder.ImpactPoint, Road.Beyond.ImpactPoint};
+    FHitResult Contacts[UE_ARRAY_COUNT(Samples)];
+    const FCollisionQueryParams Query(SCENE_QUERY_STAT(VPAdenBrakeContact), true);
+    const FVector Up(0., 0., 40.);
+    for (int32 I = 0; I < UE_ARRAY_COUNT(Samples); ++I)
+    {
+        // Use the world collision channel to get a blocking floor result.
+        if (!World.LineTraceSingleByChannel(Contacts[I], Samples[I] + Up, Samples[I] - Up, ECC_Visibility, Query)
+            || !Source.IsPlayableGround(Contacts[I])) return false;
+    }
     FActorSpawnParameters Spawn;
     Spawn.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
     auto* Probe = World.SpawnActor<AVPCharacter>(AVPCharacter::StaticClass(),
@@ -91,9 +102,9 @@ bool VerifyRoadBraking(UWorld& World, const FVPAdenRoadSurfaceCheck& Road, FJson
     bool bOrdered = true;
     for (const int32 Rate : {30, 60, 120})
     {
-        const double Asphalt = Measure(Road.Centre, Rate);
-        const double Shoulder = Measure(Road.Shoulder, Rate);
-        const double Natural = Measure(Road.Beyond, Rate);
+        const double Asphalt = Measure(Contacts[0], Rate);
+        const double Shoulder = Measure(Contacts[1], Rate);
+        const double Natural = Measure(Contacts[2], Rate);
         bOrdered &= Asphalt > 5. && Asphalt < Shoulder && Shoulder < Natural;
         if (Rate == 60)
         {
@@ -1170,7 +1181,7 @@ void AVPAdenStoryGameMode::RunDiagnostic()
         Report->SetNumberField(TEXT("roadSurfaceSegments"), Road.Segments);
         Report->SetNumberField(TEXT("roadGroundedCentres"), Road.GroundedCentres);
         Report->SetNumberField(TEXT("roadShoulderGroups"), Road.ShoulderGroups);
-        const bool bRoadBraking = VerifyRoadBraking(*GetWorld(), Road, *Report);
+        const bool bRoadBraking = VerifyRoadBraking(*GetWorld(), *Source, Road, *Report);
         Report->SetBoolField(TEXT("roadBrakingVerified"), bRoadBraking);
         bPassed = bPassed && Road.Segments >= 183 && Road.GroundedCentres == Road.Segments
             && Road.ShoulderGroups == 3 && Road.bPackedTextures && Road.CoverageMips > 1
