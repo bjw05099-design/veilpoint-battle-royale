@@ -13,6 +13,7 @@
 #include "VPCharacter.h"
 #include "VPHUD.h"
 #include "VPLastBroadcastEscort.h"
+#include "VPPhysicsSmoke.h"
 #include "VPPlayerController.h"
 #include "VPVisualSmoke.h"
 #include "Camera/CameraComponent.h"
@@ -66,6 +67,49 @@ const TCHAR* SignalWarning()
 {
     return TEXT("현지: 불이 약해집니다. 이 대위님, 꺼지면 살마 씨 쪽으로 가십시오.");
 }
+
+#if !UE_BUILD_SHIPPING
+bool VerifyRoadBraking(UWorld& World, const FVPAdenRoadSurfaceCheck& Road, FJsonObject& Report)
+{
+    if (Road.Across.IsZero()) return false;
+    FActorSpawnParameters Spawn;
+    Spawn.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    auto* Probe = World.SpawnActor<AVPCharacter>(AVPCharacter::StaticClass(),
+        Road.Centre.ImpactPoint + FVector(0., 0., 120.), FRotator::ZeroRotator, Spawn);
+    if (!Probe) return false;
+
+    auto* Movement = Probe->GetCharacterMovement();
+    Movement->SetMovementMode(MOVE_Walking);
+    const float BaseFriction = Movement->GroundFriction;
+    const float BaseBraking = Movement->BrakingDecelerationWalking;
+    const auto Measure = [&](const FHitResult& Contact, int32 Rate)
+    {
+        Movement->CurrentFloor.SetFromSweep(Contact, 0.f, Movement->IsWalkable(Contact));
+        Probe->Tick(0.f);
+        return VPMeasureBrakingDistance(*Movement, Rate);
+    };
+    bool bOrdered = true;
+    for (const int32 Rate : {30, 60, 120})
+    {
+        const double Asphalt = Measure(Road.Centre, Rate);
+        const double Shoulder = Measure(Road.Shoulder, Rate);
+        const double Natural = Measure(Road.Beyond, Rate);
+        bOrdered &= Asphalt > 5. && Asphalt < Shoulder && Shoulder < Natural;
+        if (Rate == 60)
+        {
+            Report.SetNumberField(TEXT("asphaltBrakeCmAt60Hz"), Asphalt);
+            Report.SetNumberField(TEXT("shoulderBrakeCmAt60Hz"), Shoulder);
+            Report.SetNumberField(TEXT("naturalBrakeCmAt60Hz"), Natural);
+        }
+    }
+    Movement->SetMovementMode(MOVE_Falling);
+    Probe->Tick(0.f);
+    const bool bRestored = FMath::IsNearlyEqual(Movement->GroundFriction, BaseFriction)
+        && FMath::IsNearlyEqual(Movement->BrakingDecelerationWalking, BaseBraking);
+    Probe->Destroy();
+    return bOrdered && bRestored;
+}
+#endif
 }
 
 AVPAdenStoryGameMode::AVPAdenStoryGameMode()
@@ -1126,10 +1170,12 @@ void AVPAdenStoryGameMode::RunDiagnostic()
         Report->SetNumberField(TEXT("roadSurfaceSegments"), Road.Segments);
         Report->SetNumberField(TEXT("roadGroundedCentres"), Road.GroundedCentres);
         Report->SetNumberField(TEXT("roadShoulderGroups"), Road.ShoulderGroups);
+        const bool bRoadBraking = VerifyRoadBraking(*GetWorld(), Road, *Report);
+        Report->SetBoolField(TEXT("roadBrakingVerified"), bRoadBraking);
         bPassed = bPassed && Road.Segments >= 183 && Road.GroundedCentres == Road.Segments
             && Road.ShoulderGroups == 3 && Road.bPackedTextures && Road.CoverageMips > 1
             && Road.MaterialSectors > 0 && Road.MaterialSectors < 49
-            && Road.bNaturalGroundOutside && bAsphaltStepClips && RoadTriangles == 0;
+            && Road.bNaturalGroundOutside && bAsphaltStepClips && bRoadBraking && RoadTriangles == 0;
         Report->SetNumberField(TEXT("adenMinStoneStepWeight"), Terrain.MinStoneStepWeight);
         Report->SetNumberField(TEXT("adenMaxStoneStepWeight"), Terrain.MaxStoneStepWeight);
         Report->SetNumberField(TEXT("terrainRenderSectors"), Terrain.Sectors);
@@ -1182,7 +1228,7 @@ void AVPAdenStoryGameMode::RunDiagnostic()
                 FRotator(-61., Street.Rotation().Yaw, 0.));
             DiagnosticCapture->CaptureScene();
             bPassed = ReadFrame(TEXT("aden-ground-detail")) && bPassed;
-            DiagnosticCapture->SetWorldLocationAndRotation(Road.Edge - Road.Across * 132. + FVector(0., 0., 180.),
+            DiagnosticCapture->SetWorldLocationAndRotation(Road.Shoulder.ImpactPoint - Road.Across * 132. + FVector(0., 0., 180.),
                 FRotator(-54., Road.Across.Rotation().Yaw, 0.));
             DiagnosticCapture->CaptureScene();
             bPassed = ReadFrame(TEXT("aden-road-shoulder")) && bPassed;

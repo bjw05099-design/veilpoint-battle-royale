@@ -27,6 +27,7 @@
 #include "VPAdenRegionalGrid.h"
 #include "VPAdenTerrainSurface.h"
 #include "VPAdenWestData.h"
+#include "VPFootingRules.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogVPAdenSource, Log, All);
 
@@ -1112,36 +1113,36 @@ FVPAdenRoadSurfaceCheck AVPAdenSourceWorld::VerifyRoadSurface() const
     const auto* RoadBase = RoadTerrainMaterial->GetBaseMaterial();
     for (const auto& Sector : TerrainSectors)
     {
-        const auto* Material = Sector ? Sector->GetMaterial(0) : nullptr;
+        auto* Material = Sector ? Sector->GetMaterial(0) : nullptr;
         if (Material && Material->GetBaseMaterial() == RoadBase)
             ++Result.MaterialSectors;
     }
 
-    const auto Contact = [this](const FVector2D& Point, FVector& Ground, double& Weight)
+    const auto Contact = [this](const FVector2D& Point, FHitResult& Surface, double& Weight)
     {
-        FHitResult Surface;
+        FVector Ground;
         if (!TraceAtlasGround({Point.X, Point.Y}, Ground, &Surface) || !IsPlayableGround(Surface)) return false;
-        Weight = GetAsphaltStepWeight(Surface);
+        Weight = GetAsphaltContactWeight(Surface);
         return true;
     };
-    FVector Ground;
+    FHitResult Hit;
     double Weight = 0.;
-    Result.bNaturalGroundOutside = Contact(FVector2D(VPAdenAtlas::West.East - 2000., 0.), Ground, Weight)
-        && Weight == 0. && GetAsphaltStepWeight(FHitResult()) == 0.;
+    Result.bNaturalGroundOutside = Contact(FVector2D(VPAdenAtlas::West.East - 2000., 0.), Hit, Weight)
+        && Weight == 0. && GetAsphaltContactWeight(FHitResult()) == 0.;
     const auto Segments = RoadNetwork.GetSegments();
     Result.Segments = Segments.Num();
     uint32 SampledGroups = 0;
     for (const auto& Segment : Segments)
     {
         const FVector2D Middle = (Segment.Start + Segment.End) * .5;
-        if (!Contact(Middle, Ground, Weight) || Weight < .99) continue;
+        if (!Contact(Middle, Hit, Weight) || Weight < .99) continue;
         ++Result.GroundedCentres;
         const uint32 GroupBit = 1u << static_cast<uint32>(Segment.Group);
         if (SampledGroups & GroupBit || Segment.Length < 1800.) continue;
         const FVector2D Across(-Segment.Direction.Y, Segment.Direction.X);
         for (const double Side : {-1., 1.})
         {
-            FVector Edge, Outside;
+            FHitResult Edge, Outside;
             double EdgeWeight = 0., OutsideWeight = 0.;
             const FVector2D Direction = Across * Side;
             if (!Contact(Middle + Direction * Segment.HalfWidth, Edge, EdgeWeight)
@@ -1150,9 +1151,11 @@ FVPAdenRoadSurfaceCheck AVPAdenSourceWorld::VerifyRoadSurface() const
                 || OutsideWeight > .01) continue;
             SampledGroups |= GroupBit;
             ++Result.ShoulderGroups;
-            if (Result.Across.IsZero())
+            if (Result.Across.IsZero() && Hit.ImpactNormal.Z > .8 && Edge.ImpactNormal.Z > .8 && Outside.ImpactNormal.Z > .8)
             {
-                Result.Edge = Edge;
+                Result.Centre = Hit;
+                Result.Shoulder = Edge;
+                Result.Beyond = Outside;
                 Result.Across = FVector(Direction, 0.);
             }
             break;
@@ -1657,7 +1660,13 @@ double AVPAdenSourceWorld::GetStoneStepWeight(const FHitResult& Hit) const
     return IsPlayableGround(Hit) ? VPAdenTerrainSurface::RockWeight(Hit.ImpactNormal.Z) : 0.;
 }
 
-double AVPAdenSourceWorld::GetAsphaltStepWeight(const FHitResult& Hit) const
+double AVPAdenSourceWorld::GetAsphaltContactWeight(const FHitResult& Hit) const
 {
     return IsPlayableGround(Hit) ? RoadNetwork.WeightAt(FVector2D(Hit.ImpactPoint)) : 0.;
+}
+
+float AVPAdenSourceWorld::GetGroundGrip(const FHitResult& Hit) const
+{
+    if (!RoadTerrainMaterial || !IsPlayableGround(Hit)) return 1.f;
+    return VPFooting::AdenGroundGrip(float(GetAsphaltContactWeight(Hit)), float(GetStoneStepWeight(Hit)));
 }

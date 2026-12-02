@@ -71,7 +71,9 @@ struct FVPAdenRoadSurfaceCheck
     int32 MaterialSectors = 0;
     bool bPackedTextures = false;
     bool bNaturalGroundOutside = false;
-    FVector Edge = FVector::ZeroVector;
+    FHitResult Centre;
+    FHitResult Shoulder;
+    FHitResult Beyond;
     FVector Across = FVector::ZeroVector;
 };
 
@@ -108,7 +110,8 @@ public:
     USoundBase* GetStepSound(int32 Index, bool bStone = false) const;
     USoundBase* GetAsphaltStepSound(int32 Index) const;
     double GetStoneStepWeight(const FHitResult& Hit) const;
-    double GetAsphaltStepWeight(const FHitResult& Hit) const;
+    double GetAsphaltContactWeight(const FHitResult& Hit) const;
+    float GetGroundGrip(const FHitResult& Hit) const;
     const FString& Revision() const { return SourceRevision; }
     FVPAdenRegionalCheck VerifyRegionalTiles() const;
     FVPAdenTerrainCheck VerifyTerrainSectors() const;

@@ -371,7 +371,7 @@ void AVPPlayerController::TickAdenAudio()
     USoundBase* Asphalt = Source->GetAsphaltStepSound(AdenStepIndex);
     AdenStepIndex = (AdenStepIndex + 1) % 3;
     const float StoneWeight = Stone ? float(Source->GetStoneStepWeight(Floor.HitResult)) : 0.f;
-    const float AsphaltWeight = Asphalt ? float(Source->GetAsphaltStepWeight(Floor.HitResult)) : 0.f;
+    const float AsphaltWeight = Asphalt ? float(Source->GetAsphaltContactWeight(Floor.HitResult)) : 0.f;
     const float NaturalWeight = 1.f - AsphaltWeight;
     const float Volume = Movement->IsCrouching() ? .11f : .23f;
     const auto PlaySurface = [&](USoundBase* Sound, float Weight)

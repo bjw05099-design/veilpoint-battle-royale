@@ -98,6 +98,8 @@ if ($report.roadOverlayTriangles -ne 0 -or $report.roadJoinTriangles -ne 0 -or
     $report.roadShoulderGroups -ne 3 -or $report.roadCoverageTexturesVerified -ne $true -or
     $report.roadCoverageMips -lt 2 -or $report.roadCoverageNaturalGroundVerified -ne $true -or
     $report.roadMaterialSectors -lt 17 -or $report.roadMaterialSectors -ge 49 -or
+    $report.roadBrakingVerified -ne $true -or $report.asphaltBrakeCmAt60Hz -ge $report.shoulderBrakeCmAt60Hz -or
+    $report.shoulderBrakeCmAt60Hz -ge $report.naturalBrakeCmAt60Hz -or
     $report.adenAsphaltStepClipsStaged -ne $true) {
     throw 'Aden roads failed terrain material coverage or grounded surface selection.'
 }
