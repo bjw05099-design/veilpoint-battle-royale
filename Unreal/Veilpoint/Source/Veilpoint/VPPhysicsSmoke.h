@@ -6,7 +6,10 @@ class AActor;
 class AVPPhysicsProp;
 class AStaticMeshActor;
 class FJsonObject;
+class UCharacterMovementComponent;
 class UWorld;
+
+double VPMeasureBrakingDistance(UCharacterMovementComponent& Movement, int32 TickRate);
 
 struct FVPPhysicsSmoke
 {

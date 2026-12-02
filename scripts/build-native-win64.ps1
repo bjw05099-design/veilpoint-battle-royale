@@ -90,6 +90,7 @@ elseif ($map -match '^/Game/([A-Za-z0-9_/]+)$') {
         if ($proof.schema -ne 'veilpoint-native-aden-authoring-v1' -or $proof.map -ne $map -or
             $proof.gameMode -ne '/Script/Veilpoint.VPAdenStoryGameMode' -or $proof.savedReloadVerified -ne $true -or
             $proof.sourceActorCount -ne 1 -or $proof.atlasTextureCount -ne 4 -or $proof.groundDetailTextures -ne 6 -or $proof.fieldAudioCount -ne 8 -or
+            $proof.roadSurfaceTextures -ne 3 -or $proof.asphaltFootstepClips -ne 3 -or $proof.footprintFinishSaved -ne $true -or
             $proof.terrainMaterialsSaved -ne $true -or $proof.fieldStationSaved -ne $true -or $proof.propFinishSaved -ne $true -or $proof.mapSha256 -cne $mapDigest -or
             [int64]$proof.mapBytes -ne (Get-Item -LiteralPath $mapFile).Length) {
             Fail 'Native Aden map receipt mismatch. Refusing cook/package of the unverified level.'

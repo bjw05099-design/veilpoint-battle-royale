@@ -629,7 +629,7 @@ def author_ch01():
 
 aden_author = runpy.run_path(os.path.join(ROOT, "scripts", "ue5-author-aden-ch01.py"))
 author_ch01()
-aden_author["author_aden_ch01"](configure_daylight, verify_saved_daylight)
+aden_author["author_aden_ch01"](configure_daylight, verify_saved_daylight, connect_metric_paving)
 aden_author["author_br_development"]()
 lab_author = runpy.run_path(os.path.join(ROOT, "scripts", "ue5-author-traversal-lab.py"))
 lab_author["author_traversal_lab"](configure_daylight, verify_saved_daylight, verify_collision_profile)

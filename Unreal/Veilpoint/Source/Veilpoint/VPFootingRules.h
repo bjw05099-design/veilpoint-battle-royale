@@ -14,6 +14,13 @@ inline constexpr double HalfLength = 900.;
 inline constexpr float WetSpeedScale = .86f;
 inline constexpr float WetGripScale = .68f;
 
+// Gameplay response for loose dust, exposed rock and dry pavement.
+constexpr float AdenGroundGrip(float Asphalt, float Rock)
+{
+    const float Natural = .82f + (.93f - .82f) * Rock;
+    return Natural + (1.f - Natural) * Asphalt;
+}
+
 constexpr double StepLengthCm(bool Crouching, bool Sprinting)
 {
     return Crouching ? 105. : Sprinting ? 165. : 139.;
