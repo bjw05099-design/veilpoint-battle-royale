@@ -74,4 +74,7 @@ private:
     bool bStoryJournalOpen = false;
     // One locally observed, replicated door — do not search every render FPS.
     TWeakObjectPtr<AVPStoryEastGate> CachedEastGate;
+
+protected:
+    virtual bool DrawModeHUD() { return false; }
 };
