@@ -16,6 +16,15 @@ const FVector WheelCentres[] = {
 constexpr double WheelWidth = 5.;
 constexpr double WheelMassKg = 2.;
 
+void ConfigureRollingBody(UPrimitiveComponent& Body)
+{
+    // The chassis and four contacts are solved in the same island. Keep the
+    // axle joints stable when the front wheels meet the grade in a coarse step.
+    Body.BodyInstance.SetOverrideIterationCounts(true);
+    Body.BodyInstance.SetPositionSolverIterationCount(16);
+    Body.BodyInstance.SetVelocitySolverIterationCount(8);
+}
+
 void PlaceMesh(UStaticMeshComponent& Mesh, const FVector& Centre, const FVector& Size,
     UMaterialInterface* Material, const FRotator& Rotation = FRotator::ZeroRotator)
 {
@@ -120,12 +129,14 @@ void AVPRollingCart::BeginPlay()
     Chassis->SetLinearDamping(.045f);
     Chassis->SetAngularDamping(.16f);
     Chassis->SetSimulatePhysics(true);
+    ConfigureRollingBody(*Chassis);
     Chassis->SetMassOverrideInKg(NAME_None, FMath::Clamp(MassKg, 12.f, 200.f) - WheelMassKg * Tyres.Num(), true);
     for (UStaticMeshComponent* Tyre : Tyres)
     {
         Tyre->SetPhysMaterialOverride(TyreContact);
         Tyre->SetAngularDamping(FMath::Clamp(RollingDamping, .01f, 1.f));
         Tyre->SetSimulatePhysics(true);
+        ConfigureRollingBody(*Tyre);
         Tyre->SetMassOverrideInKg(NAME_None, WheelMassKg, true);
         Tyre->SetPhysicsMaxAngularVelocityInRadians(45.f);
     }
