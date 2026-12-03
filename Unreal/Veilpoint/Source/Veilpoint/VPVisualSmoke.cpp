@@ -25,6 +25,8 @@ namespace
 {
 FString SmokeDirectory()
 {
+    if (FParse::Param(FCommandLine::Get(), TEXT("VPWaterSmoke")))
+        return FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Automation/WaterLabSmoke"));
     if (FParse::Param(FCommandLine::Get(), TEXT("VPLabSmoke")))
         return FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Automation/TraversalLabSmoke"));
     if (FParse::Param(FCommandLine::Get(), TEXT("VPAdenSmoke")))
@@ -164,8 +166,10 @@ TSharedPtr<FJsonObject> VPReadVisualSmokeFrame(AVPPlayerController* Desktop, USc
 
 bool VPWriteVisualSmokeReport(const TSharedRef<FJsonObject>& Report)
 {
+    const FString Directory = SmokeDirectory();
+    if (!IFileManager::Get().MakeDirectory(*Directory, true)) return false;
     FString Json;
     const TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&Json);
     if (!FJsonSerializer::Serialize(Report, Writer)) return false;
-    return FFileHelper::SaveStringToFile(Json, *FPaths::Combine(SmokeDirectory(), TEXT("visual-smoke.json")));
+    return FFileHelper::SaveStringToFile(Json, *FPaths::Combine(Directory, TEXT("visual-smoke.json")));
 }

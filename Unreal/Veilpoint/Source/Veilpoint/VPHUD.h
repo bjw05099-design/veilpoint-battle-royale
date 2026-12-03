@@ -10,6 +10,8 @@
 class AVPZone;
 class AVPStoryMarker;
 class AVPStoryEastGate;
+class AVPCharacter;
+class AVPPlayerController;
 class UWorld;
 
 // Native Windows fallback UI; no web runtime, imported widget or map required.
@@ -23,6 +25,8 @@ public:
     void ClickDesktopMenu(FVector2D Position);
     bool GetDesktopMenuRowCentre(int32 Row, FVector2D& Position) const;
     bool DrawDiagnosticCanvas(class UTextureRenderTarget2D* Target, class UTexture* Background);
+protected:
+    void DrawLocalFieldMark(const AVPPlayerController& Desktop, const AVPCharacter& Pawn);
 private:
     void DrawDesktopMenu(class AVPPlayerController* Desktop);
     void DrawLiveFrameTelemetry(float Scale, float X);
