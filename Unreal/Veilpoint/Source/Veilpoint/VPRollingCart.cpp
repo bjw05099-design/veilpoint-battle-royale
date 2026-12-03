@@ -38,7 +38,7 @@ AVPRollingCart::AVPRollingCart()
 
     Handle = CreateDefaultSubobject<UBoxComponent>(TEXT("HandleContact"));
     Handle->SetupAttachment(Chassis);
-    Handle->InitBoxExtent(FVector(5., 28., 6.));
+    Handle->InitBoxExtent(FVector(7., 28., 14.));
     Handle->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
     Handle->SetCollisionResponseToAllChannels(ECR_Ignore);
     Handle->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
@@ -146,7 +146,7 @@ void AVPRollingCart::ConnectAxles()
         Axle->SetAngularTwistLimit(ACM_Free, 0.);
         Axle->SetAngularDriveMode(EAngularDriveMode::TwistAndSwing);
         Axle->SetAngularDriveAccelerationMode(false);
-        Axle->SetAngularDriveParams(0.f, 18500.f, 480000.f);
+        Axle->SetAngularDriveParams(0.f, 46500.f, 480000.f);
         Axle->SetAngularVelocityTarget(FVector::ZeroVector);
         Axle->SetConstrainedComponents(Chassis, NAME_None, Tyres[Index], NAME_None);
     }
@@ -223,6 +223,7 @@ void AVPRollingCart::SetBrake(bool bActive)
     {
         const bool bRearBrake = bActive && WheelCentres[Index].X < 0.;
         Axles[Index]->SetAngularVelocityDriveTwistAndSwing(bRearBrake, false);
+        Tyres[Index]->SetAngularDamping(bRearBrake ? 22.f : FMath::Clamp(RollingDamping, .01f, 1.f));
         if (bRearBrake) Tyres[Index]->WakeAllRigidBodies();
     }
     Details[6]->SetRelativeRotation(FRotator(bActive ? 29. : 0., 0., 0.));
