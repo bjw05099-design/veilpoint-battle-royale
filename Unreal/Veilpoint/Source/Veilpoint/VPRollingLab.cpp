@@ -188,7 +188,12 @@ void AVPRollingLabMode::Tick(float DeltaSeconds)
     {
         if (Now - PhaseAt < .30) return;
         Run.Start = Cart.GetActorLocation();
-        if (!Desktop->PushCart()) return Finish(*Desktop, TEXT("F interaction could not push the cart"));
+        // Focus the handle after the wheels have settled on the lane, as a
+        // player would, while still using the regular visibility and reach checks.
+        const FVector ToHandle = Cart.HandlePoint() - PlayerPawn->BodyCamera->GetComponentLocation();
+        Desktop->SetControlRotation(ToHandle.Rotation());
+        if (!Desktop->PushCart())
+            return Finish(*Desktop, FString::Printf(TEXT("F could not push cart in trial %d at %.1f cm"), Phase, ToHandle.Size()));
         bPushed = true;
         PhaseAt = Now;
         NextGradePushAt = BrakeAt;
@@ -212,14 +217,14 @@ void AVPRollingLabMode::Tick(float DeltaSeconds)
         }
         bSecondaryAction = true;
     }
-    if (Phase == 3 && Time >= NextGradePushAt && Time < 3. && Speed < 145.)
+    if (Phase == 3 && Time >= NextGradePushAt && Time < 5.9 && Run.PeakRise < 15. && Speed < 125.)
     {
         if (!Cart.PushFrom(Cart.HandlePoint() - FVector(100., 0., 0.)))
             return Finish(*Desktop, TEXT("Grade cart did not accept a follow-up push"));
-        NextGradePushAt = Time + .72;
+        NextGradePushAt = Time + .40;
     }
     if (bSecondaryAction) Run.TravelAfterBrake = FMath::Max(Run.TravelAfterBrake, FVector::Dist2D(Position, Run.BrakeStart));
-    if (Time < (Phase == 3 ? 5.5 : 2.1)) return;
+    if (Time < (Phase == 3 ? 7.0 : 2.1)) return;
     Run.FinalSpeed = Speed;
     bPushed = false;
     bSecondaryAction = false;
