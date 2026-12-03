@@ -12,6 +12,13 @@
 AVPPanelShard::AVPPanelShard()
 {
     Body->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+    // Thin faces need more contact iterations when several pieces settle on
+    // the same support. Keep the settings on the fragment bodies.
+    Body->BodyInstance.SetOverrideIterationCounts(true);
+    Body->BodyInstance.SetPositionSolverIterationCount(16);
+    Body->BodyInstance.SetVelocitySolverIterationCount(8);
+    Body->SetLinearDamping(.32f);
+    Body->SetAngularDamping(1.5f);
     bUseContinuousCollision = true;
 }
 
@@ -110,14 +117,22 @@ void AVPBreakablePanel::Fracture(const FVector& Contact, const FVector& Directio
     if (!HasAuthority() || bBroken || Pieces.Num() < 2 || Pieces.Num() > 32 ||
         !GetActorScale3D().Equals(FVector::OneVector)) return;
 
+    const FVector2D LocalContact(GetActorTransform().InverseTransformPositionNoScale(Contact));
+    TArray<double, TInlineAllocator<32>> WeightedMasses;
     double TotalMass = 0.;
+    double TotalWeightedMass = 0.;
     for (const FVPPanelPiece& Piece : Pieces)
     {
         const auto* BodySetup = IsValid(Piece.Mesh) ? Piece.Mesh->GetBodySetup() : nullptr;
         if (!BodySetup || BodySetup->AggGeom.GetElementCount() == 0 || Piece.CentreCm.ContainsNaN() ||
             !FMath::IsFinite(Piece.MassKg) || Piece.MassKg < .1f || Piece.MassKg > 5000.f) return;
+        const double DistanceSquared = FVector2D::DistSquared(LocalContact, Piece.CentreCm);
+        const double WeightedMass = Piece.MassKg / (1. + DistanceSquared / FMath::Square(45.));
         TotalMass += Piece.MassKg;
+        WeightedMasses.Add(WeightedMass);
+        TotalWeightedMass += WeightedMass;
     }
+    if (!(TotalWeightedMass > 0.)) return;
 
     TArray<AVPPanelShard*, TInlineAllocator<32>> Spawned;
     for (const FVPPanelPiece& Piece : Pieces)
@@ -146,7 +161,7 @@ void AVPBreakablePanel::Fracture(const FVector& Contact, const FVector& Directio
         auto* Shard = Spawned[Index];
         Shard->FinishSpawning(Shard->GetActorTransform());
         const FVector Centre = Shard->GetActorLocation();
-        const FVector Lever = (Contact - Centre).GetClampedToMaxSize(6.);
-        Shard->Body->AddImpulseAtLocation(Direction * (Transferred * Pieces[Index].MassKg / TotalMass), Centre + Lever);
+        const FVector Lever = (Contact - Centre).GetClampedToMaxSize(2.5);
+        Shard->Body->AddImpulseAtLocation(Direction * (Transferred * WeightedMasses[Index] / TotalWeightedMass), Centre + Lever);
     }
 }

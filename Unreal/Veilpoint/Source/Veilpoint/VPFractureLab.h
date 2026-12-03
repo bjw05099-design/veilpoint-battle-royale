@@ -7,6 +7,7 @@
 #include "VPFractureLab.generated.h"
 
 class AVPBreakablePanel;
+class FPhysScene_Chaos;
 class FJsonObject;
 class USceneCaptureComponent2D;
 
@@ -59,6 +60,7 @@ class VEILPOINT_API AVPFractureLabMode : public AGameModeBase
 public:
     AVPFractureLabMode();
     virtual void BeginPlay() override;
+    virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
     virtual void Tick(float DeltaSeconds) override;
 
 private:
@@ -66,6 +68,7 @@ private:
 
     void FinishTrial(AVPFractureLabController& Desktop, const TCHAR* Failure);
     bool ReadFrame(AVPFractureLabController& Desktop, const TCHAR* Label);
+    void LimitPhysicsStep(FPhysScene_Chaos* Scene, float DeltaSeconds);
 
     UPROPERTY(Transient)
     TObjectPtr<USceneCaptureComponent2D> Capture;
@@ -76,6 +79,7 @@ private:
     double Elapsed = 0.;
     int32 Frames = 0;
     double MaxShardSpeed = 0.;
+    double QuietSeconds = 0.;
     bool bCapture = false;
     bool bMotionCaptured = false;
 };

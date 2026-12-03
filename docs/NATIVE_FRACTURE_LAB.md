@@ -17,7 +17,7 @@ The reusable `VPBreakablePanel` swaps the intact shape when the authoritative Ch
 
 The authoring script partitions a 120 × 80 × 1.2 cm sheet into 12 closed prisms. Unreal Geometry Script generates the meshes and one simple convex hull per piece. The fragments have a small clearance at their edges. Their masses sum to the intact pane's approximately 13.71 kg using 1,190 kg/m³ density. The acrylic finish uses authored edge reflection and translucency. [POLYVANTIS acrylic sheet data](https://www.plexiglas.de/files/plexiglas-content/pdf/technische-informationen/232-25-EN-PLEXIGLAS-Optical-0Z024.pdf)
 
-The 20 N·s fracture threshold and the fraction of contact impulse transferred to the fragments are lab tuning. Chaos computes the 8 kg weight's impact from its actual fall and contact. The expected brief impact and eventual rest guide the test tolerances. [Epic Unreal 5.8 component hit API](https://dev.epicgames.com/documentation/en-us/unreal-engine/BlueprintAPI/Collision/OnComponentHit?application_version=5.8)
+The 20 N·s fracture threshold, allocation of impulse by distance from contact and fragment damping are gameplay tuning. Thin fragment bodies use 16 position and 8 velocity solver iterations for contact with the tray and with other fragments. The standalone lab limits its Chaos scene to 1/120-second substeps. Chaos computes the 8 kg weight's impact from its actual fall and contact. [Epic Unreal 5.8 component hit API](https://dev.epicgames.com/documentation/en-us/unreal-engine/BlueprintAPI/Collision/OnComponentHit?application_version=5.8)
 
 ## Repeatable verification
 
@@ -32,4 +32,4 @@ $project = (Resolve-Path 'Unreal/Veilpoint/Veilpoint.uproject').Path
     -EvidenceDirectory dist/fracture-lab-evidence
 ```
 
-The test checks the intact collision and intact low drop. The high drop must clear the intact collision, produce 12 live convex bodies, preserve the authored mass and settle the debris in the tray. It repeats at 30, 60 and 120 game updates per second. The 60 Hz run captures the intact pane, moving pieces and settled pieces.
+The test checks the intact collision and intact low drop. The high drop must clear the intact collision, produce 12 live convex bodies, preserve the authored mass and settle the debris in the tray. By ten seconds after release all fragments must stay below 5 cm/s for at least 0.6 seconds. It repeats at 30, 60 and 120 game updates per second. The 60 Hz run captures the intact pane, moving pieces and settled pieces.

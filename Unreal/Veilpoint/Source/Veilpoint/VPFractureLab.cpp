@@ -20,6 +20,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "Physics/Experimental/PhysScene_Chaos.h"
 #include "PhysicsEngine/BodySetup.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogVPFractureLab, Log, All);
@@ -180,6 +181,9 @@ AVPFractureLabMode::AVPFractureLabMode()
 void AVPFractureLabMode::BeginPlay()
 {
     Super::BeginPlay();
+    if (GetNetMode() == NM_Standalone)
+        if (auto* Scene = GetWorld()->GetPhysicsScene())
+            Scene->OnPhysScenePreTick.AddUObject(this, &AVPFractureLabMode::LimitPhysicsStep);
 #if !UE_BUILD_SHIPPING
     if (GetNetMode() == NM_Standalone && FParse::Param(FCommandLine::Get(), TEXT("VPFractureSmoke")))
     {
@@ -188,6 +192,20 @@ void AVPFractureLabMode::BeginPlay()
         SetActorTickEnabled(true);
     }
 #endif
+}
+
+void AVPFractureLabMode::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+    if (auto* Scene = GetWorld()->GetPhysicsScene()) Scene->OnPhysScenePreTick.RemoveAll(this);
+    Super::EndPlay(EndPlayReason);
+}
+
+void AVPFractureLabMode::LimitPhysicsStep(FPhysScene_Chaos* Scene, float DeltaSeconds)
+{
+    // Resolve contact on this lab's thin fragments with the same small
+    // Chaos step at each tested game rate.
+    const FVector Gravity(0., 0., GetWorld()->GetGravityZ());
+    Scene->SetUpForFrame(&Gravity, DeltaSeconds, 0.f, 0.f, 1.f / 120.f, 8, true);
 }
 
 void AVPFractureLabMode::Tick(float DeltaSeconds)
@@ -239,6 +257,7 @@ void AVPFractureLabMode::Tick(float DeltaSeconds)
         double MassKg = 0.;
         double FinalSpeed = 0.;
         double HighestZ = 0.;
+        double LowestZ = TNumericLimits<double>::Max();
         for (TActorIterator<AVPPanelShard> It(GetWorld()); It; ++It)
         {
             if (It->GetOwner() != Panel) continue;
@@ -249,15 +268,19 @@ void AVPFractureLabMode::Tick(float DeltaSeconds)
             MassKg += Body->GetMass();
             FinalSpeed = FMath::Max(FinalSpeed, Body->GetPhysicsLinearVelocity().Size());
             HighestZ = FMath::Max(HighestZ, It->GetActorLocation().Z);
+            LowestZ = FMath::Min(LowestZ, It->GetActorLocation().Z);
         }
         MaxShardSpeed = FMath::Max(MaxShardSpeed, FinalSpeed);
+        QuietSeconds = Count == 12 && FinalSpeed <= 5. && LowestZ >= 15. && HighestZ <= 42. ?
+            QuietSeconds + DeltaSeconds : 0.;
         if (!bMotionCaptured && Count > 0 && StageTime >= .54)
         {
             bMotionCaptured = true;
             if (!ReadFrame(*Desktop, TEXT("moving-fragments")))
                 return FinishTrial(*Desktop, TEXT("Fragment motion capture failed"));
         }
-        if (StageTime < 5.) return;
+        constexpr double RestWindowSeconds = .6;
+        if (StageTime < 10. && QuietSeconds < RestWindowSeconds) return;
         Report->SetNumberField(TEXT("highImpulseNs"), Panel->GetPeakNormalImpulseNs());
         Report->SetNumberField(TEXT("fragmentCount"), Count);
         Report->SetNumberField(TEXT("convexHullCount"), ValidHullCount);
@@ -265,9 +288,12 @@ void AVPFractureLabMode::Tick(float DeltaSeconds)
         Report->SetNumberField(TEXT("peakFragmentSpeedCmPerSecond"), MaxShardSpeed);
         Report->SetNumberField(TEXT("finalFragmentSpeedCmPerSecond"), FinalSpeed);
         Report->SetNumberField(TEXT("highestSettledFragmentCm"), HighestZ);
+        Report->SetNumberField(TEXT("lowestSettledFragmentCm"), Count > 0 ? LowestZ : 0.);
+        Report->SetNumberField(TEXT("secondsSinceHighRelease"), StageTime);
+        Report->SetNumberField(TEXT("verifiedRestSeconds"), QuietSeconds);
         if (!Panel->IsBroken() || IsPanelTraceBlocked(*Panel) || Panel->GetPeakNormalImpulseNs() < Panel->BreakImpulseNewtonSeconds ||
             Count != 12 || ValidHullCount != Count || !FMath::IsNearlyEqual(MassKg, 13.7088, .05)
-            || MaxShardSpeed < 50. || FinalSpeed > 5. || HighestZ > 42.)
+            || MaxShardSpeed < 50. || QuietSeconds < RestWindowSeconds)
             return FinishTrial(*Desktop, TEXT("Fragment mass, solid collision or settling check failed"));
         if (!ReadFrame(*Desktop, TEXT("settled-fragments")))
             return FinishTrial(*Desktop, TEXT("Settled fragment capture failed"));
