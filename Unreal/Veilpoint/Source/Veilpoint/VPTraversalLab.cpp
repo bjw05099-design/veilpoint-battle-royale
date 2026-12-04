@@ -29,19 +29,6 @@ namespace
 {
 const FName CourseStarts[] = {TEXT("LabStairStart"), TEXT("LabRampStart"), TEXT("LabCarrierDock"), TEXT("LabCrateStation")};
 
-struct FEquipmentReviewStation
-{
-    FName Tag;
-    const TCHAR* Label;
-    float ExposureEV;
-};
-
-const FEquipmentReviewStation ReviewStations[] = {
-    {TEXT("LabEquipmentDaylight"), TEXT("Daylight"), 14.f},
-    {TEXT("LabEquipmentShade"), TEXT("Shade"), 12.f},
-    {TEXT("LabEquipmentInterior"), TEXT("Interior"), 9.f},
-};
-
 const ATargetPoint* FindCourseMarker(UWorld* World, FName Tag)
 {
     for (TActorIterator<ATargetPoint> Marker(World); Marker; ++Marker)
@@ -59,6 +46,19 @@ bool PlaceAtCoursePoint(AVPCharacter& Pawn, const FVector& Floor, const FRotator
     Pawn.GetController()->SetControlRotation(Heading);
     return true;
 }
+
+struct FEquipmentReviewStation
+{
+    FName Tag;
+    const TCHAR* Label;
+    float ExposureEV;
+};
+
+const FEquipmentReviewStation ReviewStations[] = {
+    {TEXT("LabEquipmentDaylight"), TEXT("Daylight"), 14.f},
+    {TEXT("LabEquipmentShade"), TEXT("Shade"), 12.f},
+    {TEXT("LabEquipmentInterior"), TEXT("Interior"), 9.f},
+};
 }
 
 void AVPTraversalLabController::SetupInputComponent()
@@ -66,19 +66,19 @@ void AVPTraversalLabController::SetupInputComponent()
     Super::SetupInputComponent();
     InputComponent->BindKey(EKeys::F6, IE_Pressed, this, &AVPTraversalLabController::ResetCourse);
     InputComponent->BindKey(EKeys::F, IE_Pressed, this, &AVPTraversalLabController::OnPracticePush);
-    if (IsEquipmentReview())
-    {
-        InputComponent->BindKey(EKeys::F5, IE_Pressed, this, &AVPTraversalLabController::ResetReviewStation);
-        InputComponent->BindKey(EKeys::F8, IE_Pressed, this, &AVPTraversalLabController::SelectNextReviewStation);
-        InputComponent->BindKey(EKeys::K, IE_Pressed, this, &AVPTraversalLabController::SwitchReviewModel);
-        InputComponent->BindKey(EKeys::F10, IE_Pressed, this, &AVPTraversalLabController::CaptureReviewFrame);
-    }
     const FKey Keys[] = {EKeys::F1, EKeys::F2, EKeys::F3, EKeys::F4};
     for (int32 I = 0; I < int32(UE_ARRAY_COUNT(Keys)); ++I)
     {
         FInputKeyBinding Binding(FInputChord(Keys[I]), IE_Pressed);
         Binding.KeyDelegate.GetDelegateForManualSet().BindWeakLambda(this, [this, Tag = CourseStarts[I]] { GoToCourse(Tag); });
         InputComponent->KeyBindings.Add(MoveTemp(Binding));
+    }
+    if (IsEquipmentReview())
+    {
+        InputComponent->BindKey(EKeys::I, IE_Pressed, this, &AVPTraversalLabController::SwitchReviewModel);
+        InputComponent->BindKey(EKeys::O, IE_Pressed, this, &AVPTraversalLabController::SelectNextReviewStation);
+        InputComponent->BindKey(EKeys::U, IE_Pressed, this, &AVPTraversalLabController::ResetReviewStation);
+        InputComponent->BindKey(EKeys::F12, IE_Pressed, this, &AVPTraversalLabController::CaptureReviewFrame);
     }
 }
 
@@ -155,7 +155,7 @@ void AVPTraversalLabController::CaptureReviewFrame()
         || !GetControlRotation().Equals(Marker->GetActorRotation(), .1)
         || !FMath::IsNearlyEqual(Pawn->BodyCamera->FieldOfView, VPWeaponView::HipFov, .1f))
     {
-        EquipmentReviewStatus = TEXT("Press F5 and wait a second for the fixed view");
+        EquipmentReviewStatus = TEXT("Press U and wait a second for the fixed view");
         return;
     }
     if (!Pawn->HasWeaponView())
@@ -241,6 +241,18 @@ void AVPTraversalLabHUD::DrawHUD()
     const auto* Desktop = Cast<AVPTraversalLabController>(PlayerOwner);
     const auto* Pawn = Desktop ? Cast<AVPCharacter>(Desktop->GetPawn()) : nullptr;
     if (!Canvas || !Pawn) return;
+    if (Desktop->IsEquipmentReview() && !Desktop->IsDesktopMenuOpen())
+    {
+        const float Scale = FMath::Clamp(Canvas->ClipX / 1280.f, .72f, 1.35f);
+        const FLinearColor Ink(.85f, .93f, .93f);
+        const FLinearColor Accent(.93f, .72f, .28f);
+        DrawRect(FLinearColor(.018f, .029f, .042f, .92f), 20.f * Scale, 20.f * Scale, 490.f * Scale, 100.f * Scale);
+        DrawText(Pawn->WeaponLabel(), Accent, 35.f * Scale, 32.f * Scale, nullptr, 1.2f * Scale);
+        DrawText(TEXT("I Switch model   O Change light   U Reset view   F12 Capture"), Ink,
+            35.f * Scale, 62.f * Scale, nullptr, Scale);
+        DrawText(Desktop->GetEquipmentReviewStatus(), Ink, 35.f * Scale, 89.f * Scale, nullptr, Scale);
+        return;
+    }
     if (Desktop->IsDesktopMenuOpen())
     {
         Super::DrawHUD();
@@ -249,15 +261,6 @@ void AVPTraversalLabHUD::DrawHUD()
     const float Scale = FMath::Clamp(Canvas->ClipX / 1280.f, .72f, 1.35f);
     const FLinearColor Ink(.85f, .93f, .93f);
     const FLinearColor Accent(.93f, .72f, .28f);
-    if (Desktop->IsEquipmentReview())
-    {
-        DrawRect(FLinearColor(.018f, .029f, .042f, .92f), 20.f * Scale, 20.f * Scale, 490.f * Scale, 100.f * Scale);
-        DrawText(Pawn->WeaponLabel(), Accent, 35.f * Scale, 32.f * Scale, nullptr, 1.2f * Scale);
-        DrawText(TEXT("K Switch model   F8 Change light   F5 Reset view   F10 Capture"), Ink,
-            35.f * Scale, 62.f * Scale, nullptr, Scale);
-        DrawText(Desktop->GetEquipmentReviewStatus(), Ink, 35.f * Scale, 89.f * Scale, nullptr, Scale);
-        return;
-    }
     DrawRect(FLinearColor(.018f, .029f, .042f, .92f), 20.f * Scale, 20.f * Scale, 455.f * Scale, 142.f * Scale);
     DrawText(TEXT("TRAVERSAL LAB"), Accent, 35.f * Scale, 31.f * Scale, nullptr, 1.3f * Scale);
     DrawText(TEXT("F1 Stairs   F2 Ramp   F3 Carrier   F4 Crates"), Ink,

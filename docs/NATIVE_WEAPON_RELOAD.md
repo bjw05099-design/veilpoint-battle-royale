@@ -62,11 +62,11 @@ package with these arguments.
 /Game/Maps/TraversalLab -VPEquipmentReview -windowed -ResX=1280 -ResY=720
 ```
 
-Press F8 to choose daylight, canopy shade or the interior. Each station has a
+Press O to choose daylight, canopy shade or the interior. Each station has a
 fixed camera position and heading, and its own fixed exposure for comparing
 model revisions under the same light. The capture uses the normal 92° resting
-view at 1280 × 720. Press K to switch the model, F5 to restage the camera after
-moving, and F10 to capture after the view settles. The PNG filename includes
+view at 1280 × 720. Press I to switch the model, U to restage the camera after
+moving, and F12 to capture after the view settles. The PNG filename includes
 the active model, station and EV. Compare images from the same station and
 graphics settings. Record the source SHA and engine version with each set.
 
