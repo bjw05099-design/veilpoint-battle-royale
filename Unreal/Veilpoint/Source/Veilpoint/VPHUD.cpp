@@ -168,6 +168,7 @@ void AVPHUD::DrawHUD()
         return;
     }
 
+    if (DrawModeHUD()) return;
     const float Scale = FMath::Clamp(Canvas->ClipX / 1920.f, .7f, 1.25f);
     const float X = 32.f * Scale;
     const float Y = 116.f * Scale;

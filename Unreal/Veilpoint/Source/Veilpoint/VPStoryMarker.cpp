@@ -2,6 +2,7 @@
 #include "VPCharacter.h"
 #include "VPLastBroadcastMission.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Components/SceneComponent.h"
 #include "Materials/MaterialInterface.h"
 #include "Components/PointLightComponent.h"

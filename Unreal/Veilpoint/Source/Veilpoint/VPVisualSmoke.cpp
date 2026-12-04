@@ -7,6 +7,7 @@
 #include "Engine/TextureRenderTarget2D.h"
 #include "Camera/PlayerCameraManager.h"
 #include "RenderingThread.h"
+#include "TextureResource.h"
 #include "Engine/GameViewportClient.h"
 #include "UnrealClient.h"
 #include "Misc/CommandLine.h"
