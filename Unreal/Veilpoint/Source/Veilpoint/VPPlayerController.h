@@ -51,7 +51,10 @@ public:
     FString GetMenuLabel(int32 Row) const;
     void ClickMenuRow(int32 Row);
     bool GetLocalFieldMark(FVector& OutPosition, float& OutRemaining) const;
-    static constexpr int32 MenuRowCount = 7;
+    bool IsToggleCrouchEnabled() const;
+    static constexpr int32 CrouchModeMenuRow = 6;
+    static constexpr int32 QuitMenuRow = 7;
+    static constexpr int32 MenuRowCount = QuitMenuRow + 1;
     FString GetLocalNotice() const;
     bool ReadWindowScreenshot(TArray<FColor>& Pixels,FIntPoint& Size);
 private:

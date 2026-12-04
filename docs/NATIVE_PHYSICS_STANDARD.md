@@ -50,6 +50,14 @@ On open ground, the render offset compensates for the capsule's immediate
 height change. The cooked lab checks view continuity at both stance changes
 before any camera interpolation has advanced.
 
+The native pause menu lets players choose **Hold C** or **Tap C to toggle**.
+Hold is the default, including for existing settings files. The choice is saved
+locally. Opening the pause menu releases a held crouch. Toggle mode keeps its
+requested stance when the menu opens. A stand request under a low ceiling
+waits for clearance, and another tap can cancel that request. Use the lab's
+102 cm opening to check both modes, resume from the pause menu, and confirm
+that the chosen control still applies after relaunching the Win64 package.
+
 At the coastal apron's wet boundary, the fraction of the capsule footprint
 over the slab blends the authored dry and wet grip and speed values. The
 diagnostic samples the center, edge, dry side and airborne state.

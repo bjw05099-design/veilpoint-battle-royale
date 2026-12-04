@@ -137,7 +137,7 @@ public:
     bool IsAlive() const { return Health > 0.f && !bEliminated; }
     void RequestInteraction() { TryInteract(); }
     void RequestPrimaryAction() { TryTag(); }
-    void ReleaseDesktopActions() { EndSprint(); EndSight(); StopJumping(); }
+    void ReleaseDesktopActions() { EndSprint(); EndSight(); StopJumping(); EndCrouch(); }
     void RecordRoundZonePresence(bool bOutside);
     const TArray<FVPRoundReviewEvent>& GetRoundReviewEvents() const { return OwnRoundEvents; }
     void ObserveRoundReview(int32 ElapsedMs, bool bSample, bool bComplete, int32 Survivors);
@@ -155,6 +155,7 @@ protected:
     void EndSprint();
     void BeginCrouch();
     void EndCrouch();
+    bool UsesToggleCrouch() const;
     void TryTag();
     void TryInteract();
     void ToggleFieldLight();

@@ -48,6 +48,28 @@ test('native sprint drain and cooldown cannot create infinite energy or crouched
  assert.match(character,/bEliminated = true;\s*bSprintHeld = false;\s*bSprinting = false/);
 });
 
+test('native C crouch can latch the movement request without bypassing capsule clearance',()=>{
+ assert.match(input,/ActionName="Crouch",Key=C/);
+ assert.match(character,/BindAction\(TEXT\("Crouch"\), IE_Pressed, this, &AVPCharacter::BeginCrouch\)/);
+ assert.match(character,/BindAction\(TEXT\("Crouch"\), IE_Released, this, &AVPCharacter::EndCrouch\)/);
+ const press=character.slice(character.indexOf('void AVPCharacter::BeginCrouch()'),
+  character.indexOf('void AVPCharacter::EndCrouch()'));
+ assert.match(press,/if \(!IsAlive\(\) \|\| IsDesktopInputBlocked\(\)\) return;/);
+ assert.match(press,/UsesToggleCrouch\(\) && Movement->bWantsToCrouch\) UnCrouch\(\);/);
+ assert.match(press,/else if \(Movement->IsCrouching\(\)\) Movement->bWantsToCrouch = true;\s*else Crouch\(\);/);
+ assert.match(character,/void AVPCharacter::EndCrouch\(\)\s*\{\s*if \(IsAlive\(\) && !UsesToggleCrouch\(\)\) UnCrouch\(\);/);
+ assert.match(header,/void ReleaseDesktopActions\(\) \{[^}]+EndCrouch\(\);/);
+});
+
+test('native pause menu saves crouch preference and clears the previous input request',()=>{
+ const settings=read('Source/Veilpoint/VPGameUserSettings.h');
+ const controller=read('Source/Veilpoint/VPPlayerController.cpp');
+ assert.match(settings,/UPROPERTY\(Config\)\s*bool bToggleCrouch = false;/);
+ assert.match(controller,/case CrouchModeMenuRow:\s*Settings->bToggleCrouch = !Settings->bToggleCrouch;\s*[^]*?Pawn->UnCrouch\(\);\s*Settings->SaveSettings\(\);/);
+ assert.match(controller,/if \(MenuRow == QuitMenuRow\) UKismetSystemLibrary::QuitGame/);
+ assert.match(controller,/if \(Row == QuitMenuRow\) return TEXT\("Quit game"\);/);
+});
+
 test('native HUD reads current pawn replicated state without browsers or hidden opponents',()=>{
  assert.match(hudHeader,/class VEILPOINT_API AVPHUD : public AHUD/);
  assert.match(gameMode,/#include "VPHUD.h"/);
