@@ -100,7 +100,7 @@ void AVPHUD::DrawDesktopMenu(AVPPlayerController* Desktop)
     }
     DrawText(TEXT("Click or use arrows + Enter | ESC resumes"), FLinearColor(.72f, .83f, .84f),
         Left + 24.f * Scale, Top + (109.f+AVPPlayerController::MenuRowCount*43.f) * Scale, nullptr, .72f * Scale);
-    DrawText(TEXT("WASD move | Shift sprint | Space jump | C crouch | F interact | L lamp | MMB mark"),
+    DrawText(TEXT("WASD move | Alt walk | Shift sprint | Space jump | C crouch | F interact | L lamp | MMB mark"),
         FLinearColor(.72f, .83f, .84f), Left + 24.f * Scale, Top + (136.f+AVPPlayerController::MenuRowCount*43.f) * Scale, nullptr, .64f * Scale);
 }
 
@@ -206,6 +206,7 @@ void AVPHUD::DrawHUD()
         ? TEXT("MOVEMENT DISABLED")
         : Pawn->bSprintExhausted ? TEXT("MOVEMENT: STAMINA RECOVERY (25 TO SPRINT)")
         : Pawn->bSprinting ? TEXT("MOVEMENT: SPRINT")
+        : Pawn->IsPrecisionWalking() ? TEXT("MOVEMENT: SLOW WALK")
                            : TEXT("MOVEMENT: WALK");
     DrawText(MovementLabel, FLinearColor(.83f,.90f,.84f,1.f),
              X, Y + 42.f * Scale, nullptr, .8f * Scale, false);

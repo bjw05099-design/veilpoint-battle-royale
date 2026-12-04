@@ -31,6 +31,16 @@ The local character uses displacement after a grounded movement update to
 advance its walking cycle. The first-person rig and Aden footstep audio read
 the same cycle. Verify steady walking, a stance change mid-step, a jump and a
 teleport or checkpoint recovery at multiple frame rates.
+
+Hold left Alt for slow walking while standing on the ground. Sprint and
+crouch keep their own movement response. The combined keyboard direction uses
+35% analog input, so straight and diagonal walks have the same speed limit.
+The dry level target is approximately 1.7 m/s at full input. Existing grade
+and wet-surface effects still apply. The 72 cm step length is a gameplay
+tuning value and the existing distance-based cycle carries its progress
+across pace changes. In the Win64 build, compare straight and diagonal runs
+on the flat lab floor, release Alt mid-stride, and check the stance and focus
+transitions before repeating on Aden's slopes.
 On ramps, count the part of the observed rise that follows the supporting
 floor normal. Flat floor steps and capsule height corrections count only the
 horizontal path. The packaged Aden diagnostic samples both directions and

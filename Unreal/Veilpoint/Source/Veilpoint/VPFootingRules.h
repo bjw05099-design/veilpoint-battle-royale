@@ -13,10 +13,11 @@ inline constexpr double HalfWidth = 700.;
 inline constexpr double HalfLength = 900.;
 inline constexpr float WetSpeedScale = .86f;
 inline constexpr float WetGripScale = .68f;
+inline constexpr float PrecisionWalkInputScale = .35f;
 
-constexpr double StepLengthCm(bool Crouching, bool Sprinting)
+constexpr double StepLengthCm(bool Crouching, bool Sprinting, bool PrecisionWalking = false)
 {
-    return Crouching ? 105. : Sprinting ? 165. : 139.;
+    return Crouching ? 105. : Sprinting ? 165. : PrecisionWalking ? 72. : 139.;
 }
 
 // Give near-stationary starts and reversals a grade before velocity builds.
@@ -88,7 +89,7 @@ struct FCadence
 
     void ResetContact() { Progress = 0.; }
 
-    void Advance(double TravelCm, bool Crouching, bool Sprinting)
+    void Advance(double TravelCm, bool Crouching, bool Sprinting, bool PrecisionWalking = false)
     {
         if (!(TravelCm > .1)) return;
         if (TravelCm > 300.)
@@ -97,7 +98,7 @@ struct FCadence
             return;
         }
         // Normalized progress preserves the next footfall across stance changes.
-        const double Advanced = Progress + TravelCm / StepLengthCm(Crouching, Sprinting);
+        const double Advanced = Progress + TravelCm / StepLengthCm(Crouching, Sprinting, PrecisionWalking);
         const auto Completed = std::uint32_t(Advanced);
         Progress = Advanced - Completed;
         Steps += Completed;

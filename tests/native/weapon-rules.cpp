@@ -153,6 +153,21 @@ int main()
     assert(std::abs(Walked.Cycle() - Walk(30).Cycle()) < 1.e-9);
     assert(std::abs(Walked.Cycle() - Walk(120).Cycle()) < 1.e-9);
 
+    static_assert(VPFooting::StepLengthCm(false, false, true) == 72.);
+    static_assert(VPFooting::StepLengthCm(true, false, true) == 105.);
+    static_assert(VPFooting::StepLengthCm(false, true, true) == 165.);
+    for (const int Rate : {30, 60, 120})
+    {
+        VPFooting::FCadence SlowWalk;
+        const double TravelCm = 490. * VPFooting::PrecisionWalkInputScale;
+        for (int Frame = 0; Frame < Rate; ++Frame)
+            SlowWalk.Advance(TravelCm / Rate, false, false, true);
+        const double ExpectedSteps = TravelCm / 72.;
+        assert(SlowWalk.Steps == 2 && std::abs(SlowWalk.Progress - (ExpectedSteps - 2.)) < 1.e-9);
+        SlowWalk.Advance((1. - SlowWalk.Progress + 1.e-9) * 139., false, false);
+        assert(SlowWalk.Steps == 3 && SlowWalk.Progress < 1.e-8);
+    }
+
     using VPFooting::GroundedTravelCm;
     assert(GroundedTravelCm(0., 0., 44., 0., 0., 1.) == 0.);
     assert(GroundedTravelCm(30., 40., 20., 0., 0., 1.) == 50.);

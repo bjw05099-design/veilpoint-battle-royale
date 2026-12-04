@@ -151,7 +151,7 @@ void AVPTraversalLabHUD::DrawHUD()
     DrawText(FString::Printf(TEXT("%s   |   %.1f m/s   |   %u steps"), Contact,
         Movement->Velocity.Size2D() / 100., Pawn->GetFootstepSequence()), Ink, 35.f * Scale, 86.f * Scale, nullptr, Scale);
     DrawText(Desktop->DescribePracticeProp(), Ink, 35.f * Scale, 109.f * Scale, nullptr, .94f * Scale);
-    DrawText(TEXT("Space Jump   C Crouch   F6 Reset   ESC Menu"), Ink,
+    DrawText(TEXT("Alt Walk   Space Jump   C Crouch   F6 Reset   ESC Menu"), Ink,
         35.f * Scale, 133.f * Scale, nullptr, .9f * Scale);
     const bool bCanPush = Desktop->CanPushPracticeProp();
     DrawRect(bCanPush ? Accent : FLinearColor(1.f, 1.f, 1.f, .63f), Canvas->ClipX * .5f - 2. * Scale,
