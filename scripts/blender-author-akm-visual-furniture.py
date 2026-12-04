@@ -1,0 +1,190 @@
+"""Author original solid game-art furniture for the AKM prototype view."""
+
+import hashlib
+import json
+import math
+import sys
+from pathlib import Path
+
+import bmesh
+import bpy
+from mathutils import Vector
+
+
+def laminate(output):
+    width, height = 512, 128
+    image = bpy.data.images.new("VEILPOINT Original Laminate", width=width, height=height, alpha=False)
+    pixels = []
+    for row in range(height):
+        v = row / (height - 1)
+        for col in range(width):
+            u = col / (width - 1)
+            if u < .88:
+                bend = .026 * math.sin(math.tau * (u * .85 + v * .5))
+                layers = math.cos(math.tau * (v + bend) * 7.)
+                grain = math.sin(math.tau * ((v + bend) * 37. + .25 * math.sin(math.tau * u)))
+                pores = math.sin(math.tau * (u * 25. + v * 53.)) * math.sin(math.tau * (u * 13. - v * 82.))
+                tone = .91 + .14 * layers + .057 * grain + .016 * pores
+            else:
+                cross = (u - .88) / .12
+                layers = math.cos(math.tau * (v * 6. + .22 * (cross - .52) ** 2))
+                tone = .80 + .11 * layers + .04 * math.sin(math.tau * (v * 29. + cross * 9.))
+            pixels.extend((.265 * tone, .129 * tone, .061 * tone, 1.))
+    image.pixels.foreach_set(pixels)
+    image.filepath_raw = str(output / "laminate-base-color.png")
+    image.file_format = "PNG"
+    image.save()
+    image.pack()
+
+    material = bpy.data.materials.new("VP Laminate Prototype")
+    if material.node_tree is None:
+        material.use_nodes = True
+    shader = next(node for node in material.node_tree.nodes if node.type == "BSDF_PRINCIPLED")
+    shader.inputs["Roughness"].default_value = .58
+    shader.inputs["Metallic"].default_value = 0.
+    texture = material.node_tree.nodes.new("ShaderNodeTexImage")
+    texture.image = image
+    texture.extension = "EXTEND"
+    texture.location = (-320, 80)
+    material.node_tree.links.new(texture.outputs["Color"], shader.inputs["Base Color"])
+    return material
+
+
+def solid_profile(name, sections, material):
+    """Build a closed render shell from artist-defined silhouettes in game space."""
+    sides = 12
+    vertices = []
+    for x, z, half_width, half_height in sections:
+        for side in range(sides):
+            angle = math.tau * side / sides
+            y = math.cos(angle)
+            h = math.sin(angle)
+            vertices.append((x, math.copysign(abs(y) ** .63, y) * half_width,
+                             z + math.copysign(abs(h) ** .63, h) * half_height))
+    faces = []
+    for ring in range(len(sections) - 1):
+        for side in range(sides):
+            a, b = ring * sides + side, ring * sides + (side + 1) % sides
+            faces.append((a, b, b + sides, a + sides))
+    faces.extend((tuple(reversed(range(sides))), tuple(range(len(vertices) - sides, len(vertices)))))
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(vertices, [], faces)
+    uv = mesh.uv_layers.new(name="LaminateUV")
+    side_faces = (len(sections) - 1) * sides
+    start, end = sections[0][0], sections[-1][0]
+    for polygon in mesh.polygons:
+        cap = polygon.index >= side_faces
+        polygon.use_smooth = not cap
+        for loop in polygon.loop_indices:
+            vertex = mesh.loops[loop].vertex_index
+            distance = (mesh.vertices[vertex].co.x - start) / (end - start)
+            side = vertex % sides
+            if side == 0 and polygon.index % sides == sides - 1 and not cap:
+                side = sides
+            if cap:
+                _, z, half_width, half_height = sections[0 if polygon.index == side_faces else -1]
+                point = mesh.vertices[vertex].co
+                uv.data[loop].uv = (.94 + .046 * point.y / half_width, .5 + .47 * (point.z - z) / half_height)
+            else:
+                uv.data[loop].uv = (.84 * distance, side / sides)
+
+    check = bmesh.new()
+    check.from_mesh(mesh)
+    if any(not edge.is_manifold for edge in check.edges):
+        raise RuntimeError(f"Open render shell: {name}")
+    bmesh.ops.recalc_face_normals(check, faces=list(check.faces))
+    check.to_mesh(mesh)
+    check.free()
+    mesh.update()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    obj.data.materials.append(material)
+    return obj
+
+
+def aim(obj, target):
+    obj.rotation_euler = (Vector(target) - obj.location).to_track_quat("-Z", "Y").to_euler()
+
+
+def preview_scene():
+    scene = bpy.context.scene
+    scene.world = bpy.data.worlds.new("Equipment Review World")
+    if scene.world.node_tree is None:
+        scene.world.use_nodes = True
+    background = next(node for node in scene.world.node_tree.nodes if node.type == "BACKGROUND")
+    background.inputs["Color"].default_value = (.065, .080, .088, 1.)
+    background.inputs["Strength"].default_value = .36
+    camera_data = bpy.data.cameras.new("Equipment Review Camera")
+    camera_data.type = "ORTHO"
+    camera_data.ortho_scale = .88
+    camera = bpy.data.objects.new(camera_data.name, camera_data)
+    bpy.context.collection.objects.link(camera)
+    camera.location = (.28, -.73, .32)
+    aim(camera, (-.02, 0., -.01))
+    scene.camera = camera
+    lights = (
+        ("Key", (-.24, -.37, .48), 28., .42, (1., .91, .81)),
+        ("Fill", (.23, -.29, .09), 7., .32, (.79, .90, 1.)),
+        ("Rim", (.25, .21, .36), 30., .36, (1., .96, .90)),
+    )
+    for name, location, energy, size, color in lights:
+        data = bpy.data.lights.new(name, "AREA")
+        data.energy, data.size, data.color = energy, size, color
+        light = bpy.data.objects.new(name, data)
+        bpy.context.collection.objects.link(light)
+        light.location = location
+        aim(light, (0., 0., 0.))
+    scene.render.engine = "CYCLES"
+    scene.cycles.samples = 24
+    scene.cycles.use_denoising = True
+    scene.render.resolution_x, scene.render.resolution_y = 960, 540
+    scene.render.resolution_percentage = 100
+    scene.render.image_settings.file_format = "PNG"
+    return scene
+
+
+def main():
+    output = Path(sys.argv[sys.argv.index("--") + 1]).resolve()
+    output.mkdir(parents=True, exist_ok=False)
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    material = laminate(output)
+    # These curves live in the prototype's render space and are intentionally
+    # solid exterior pieces for camera tests. They contain no mating features.
+    parts = [
+        solid_profile("VP_AKM_LaminateStock", (
+            (-.320, -.021, .014, .022), (-.311, -.020, .024, .032),
+            (-.277, -.018, .025, .032), (-.228, -.013, .023, .025),
+            (-.172, -.006, .020, .018), (-.129, -.003, .019, .015),
+            (-.113, -.003, .016, .014)), material),
+        solid_profile("VP_AKM_LaminateForeEnd", (
+            (.087, -.003, .014, .016), (.100, -.004, .023, .023),
+            (.146, -.006, .026, .025), (.196, -.002, .024, .021),
+            (.223, .002, .017, .013)), material),
+        solid_profile("VP_AKM_LaminateUpper", (
+            (.102, .051, .013, .007), (.118, .052, .019, .010),
+            (.161, .053, .020, .011), (.195, .051, .017, .008),
+            (.211, .050, .012, .006)), material),
+    ]
+    scene = preview_scene()
+    for part in parts:
+        part.select_set(True)
+    bpy.context.view_layer.objects.active = parts[0]
+    blend = output / "akm-laminate-visual.blend"
+    glb = output / "akm-laminate-visual.glb"
+    preview = output / "akm-laminate-preview.png"
+    scene.render.filepath = str(preview)
+    bpy.ops.wm.save_as_mainfile(filepath=str(blend), compress=True)
+    bpy.ops.export_scene.gltf(filepath=str(glb), export_format="GLB", use_selection=True)
+    bpy.ops.render.render(write_still=True)
+    receipt = {
+        "schema": "veilpoint-equipment-visual-draft-v1",
+        "blender": bpy.app.version_string,
+        "parts": [part.name for part in parts],
+        "files": {file.name: {"bytes": file.stat().st_size, "sha256": hashlib.sha256(file.read_bytes()).hexdigest()}
+                  for file in (blend, glb, preview)},
+    }
+    (output / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()

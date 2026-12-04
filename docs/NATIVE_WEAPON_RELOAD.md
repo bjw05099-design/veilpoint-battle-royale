@@ -44,6 +44,68 @@ The first-person view raises a newly presented model over 0.20 seconds.
 The sight view becomes available as the pose settles. Reopening the same view
 after a menu keeps the previous model available immediately.
 
+The prototype render pieces use authored opaque metal, laminate and polymer
+finishes. `scripts/ue5-author-equipment-finishes.py` writes the Unreal materials
+to `/Game/Materials/Equipment`. The CH01 regression authoring entry point runs
+this script automatically. For a separately authored world, run the same script
+once in the project's Unreal Python editor before cooking. The packaging
+configuration includes the equipment directory because the view loads those
+assets on demand. The Aden loadout diagnostic checks the cooked receiver and
+stock material for each model.
+
+## First-person visual review
+
+Open `TraversalLab` in Unreal standalone play or use the native development
+package with these arguments.
+
+```text
+/Game/Maps/TraversalLab -VPEquipmentReview -windowed -ResX=1280 -ResY=720
+```
+
+Press O to choose daylight, canopy shade or the interior. Each station has a
+fixed camera position and heading, and its own fixed exposure for comparing
+model revisions under the same light. The capture uses the normal 92° resting
+view at 1280 × 720. Press I to switch the model, U to restage the camera after
+moving, and F12 to capture after the view settles. The PNG filename includes
+the active model, station and EV. Compare images from the same station and
+graphics settings. Record the source SHA and engine version with each set.
+
+The room and canopy are development fixtures. Movement and view transitions
+can be inspected with normal PC inputs. The screenshot excludes Slate UI and
+uses the game viewport. Record motion separately from the same viewport.
+
+### 2026-12-05 prototype observations
+
+The packaged UE 5.8 build at `c427c3dcc660` showed an oversized upright part on
+the AKM blockout and engine checker shading on both models in Traversal Lab
+daylight. The reference session used the existing loopback loadout selector to
+present the two models. A second pass in the older BR development scene
+showed clipped highlights under the field lamp. Use the Traversal Lab daylight
+images for the geometry comparison and the field-lamp image to document that
+specific exposure result. Island lighting, hand contact and installed-build
+performance remain to be measured.
+
+### Laminate exterior draft
+
+Use the Blender authoring script to create the three solid, render-only
+laminate pieces for the AKM prototype. The shapes and grain are project-original
+art. Their proportions use the game's existing visual blockout and the
+fixed-stock laminate appearance recorded above.
+
+```powershell
+$blender = (Get-Content .tools/paths.json -Raw | ConvertFrom-Json).blender
+& $blender --background --factory-startup --threads 3 --python-exit-code 1 `
+  --python scripts/blender-author-akm-visual-furniture.py -- dist/akm-laminate
+```
+
+Use a fresh output directory. It contains the editable `.blend`, textured
+`.glb`, preview PNG and source-asset hashes. Blender 5.2.4 exported three
+meshes with 396 triangles and one embedded base-color texture. The next
+review is an Unreal import followed by on-screen scale, material and hand
+contact checks at the three review stations.
+
+## Shared first-person motion
+
 Starting and stopping adds a small amount of inertia to the visible
 first-person model. The pose uses the character's resolved ground velocity
 and settles at a steady pace. Landing uses its own pose, and the forward
