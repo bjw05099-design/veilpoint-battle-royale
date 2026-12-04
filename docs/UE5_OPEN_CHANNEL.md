@@ -1,5 +1,8 @@
 # VEILPOINT · 네이티브 아덴 스토리와 배틀로얄 검증
 
+> **Historical reference — prior plan or prototype validation, 2026-12-04.** Current production follows the
+> [Aden island open-world standard](ADEN_ISLAND_OPEN_WORLD.md).
+
 현재 스토리 진행은 [12장 대본과 엔딩](ADEN_CAMPAIGN_SCREENPLAY_KO.md)을
 따른다. 새 네이티브 아덴 캠페인은 CH01에서 마라를 구하는 장면부터
 CH12에서 무전기를 돌려주는 장면까지 이어진다. [실행 절차](UE5_NATIVE_ADEN_CH01.md)

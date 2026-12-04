@@ -1,5 +1,8 @@
 # VEILPOINT · native Windows 64-bit build gate (UE 5.8)
 
+> **Historical reference — prior plan or prototype validation, 2026-12-04.** Current production follows the
+> [Aden island open-world standard](ADEN_ISLAND_OPEN_WORLD.md).
+
 This is an **executable PowerShell build/preflight workflow**, not a supplied Windows binary. The repository's default GitHub Actions runner is Linux/Node and **cannot** prove that C++ compiles in Unreal, that a Win64 package launches, or that RTX 3070/QHD 165Hz performance targets are met.
 
 ## Current project state

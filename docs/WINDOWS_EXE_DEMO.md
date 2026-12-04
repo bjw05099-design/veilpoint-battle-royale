@@ -1,5 +1,8 @@
 # VEILPOINT Windows offline EXE demo acceptance (2026-11-27)
 
+> **Historical reference — prior plan or prototype validation, 2026-12-04.** Current production follows the
+> [Aden island open-world standard](ADEN_ISLAND_OPEN_WORLD.md).
+
 ## Deliverable classification
 
 **Windows EXE demo (WebView2 wrapper, candidate):** `VEILPOINT.Demo.exe`

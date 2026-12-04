@@ -1,4 +1,18 @@
-# VEILPOINT — Six-Month Final Release Roadmap and Open-Ended Quality Program
+# VEILPOINT — Open-world release roadmap
+
+The [Aden island open-world standard](ADEN_ISLAND_OPEN_WORLD.md) defines
+the release scope. The milestones progress by validated builds and
+measurements. Release dates will be set against the verified scope.
+
+| Milestone | Exit evidence |
+| --- | --- |
+| Island layout and representative route | Candidate boundary and area calculation, evidence for retained 1:1 features and relative layout, and traversal through a representative join |
+| Photorealistic streaming slice | Win64 playable coast-to-city route with lighting and material captures, cell transitions, memory and frame timings, and a measured cooked-size budget |
+| In-world missions | Entry from exploration, objective progression, save/resume and return to exploration in the same level |
+| Island and release candidate | Continuous island toward **100 km²**, native Windows playthrough and performance measurements, validated asset rights, and installed base game **under 100 GB** |
+
+<details>
+<summary>Historical six-month plan and prototype deadlines</summary>
 
 **Effective:** 2026-10-27 (Asia/Seoul)
 **Final-version stretch deadline:** 2027-04-27
@@ -71,3 +85,5 @@ The current **November 27 demo** is unchanged: a playable offline demo, with *on
 ## Campaign protagonist / combat requirements update (2026-10-27)
 
 The binding narrative is now [Combat Campaign Canon](COMBAT_CAMPAIGN_CANON.md): **대한민국 특수부대 이수혁 대위** as fixed playable lead throughout twelve chapters; **fictional 국가정보원(국정원) characters 김지윤 and 조현지** as principal collaborators; high-intensity but varied **combat-first** campaign game loop (authored target 60–65% of interactive runtime). The campaign is set in Aden, Yemen, with fictional characters and plot. Previous campaign descriptions that imply Mara or other civilians are the primary playable character are superseded; they remain prominent supporting NPCs. This changes the full-release acceptance gates: real military-themed combat gameplay, mission variety, continuity of captain's viewpoint and supporting characters across the twelve **playable** chapters require QA evidence. No change to Nov 27 demo priority, six-month *stretch* goal, ongoing automation, online multiplayer or hardware-verified performance requirements.
+
+</details>

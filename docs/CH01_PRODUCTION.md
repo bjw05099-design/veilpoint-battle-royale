@@ -1,5 +1,8 @@
 # CH01 「마지막 방송」 — 구현 기준과 인수 조건
 
+> **Historical reference — standalone campaign planning retired on 2026-12-04.** Current production follows the
+> [Aden island open-world standard](ADEN_ISLAND_OPEN_WORLD.md).
+
 ## 1. 서사 기준 정리
 
 이어지는 대본의 설정: 2015-04-05 아침, 아덴 알무알라 항만 인접 구역. 이수혁·김지윤·조현지가 현지 주민들과 합류한다. 마리암 살림 아와드는 살림 아와드의 딸이자 연락·방송 담당이며, 나딤 하산은 승합차 운전, 살마는 구호소 인계를 담당한다. 유수프 살림은 현지 조정을 맡는다. 파와즈 칼리드는 기존 설정의 인물로 보존하되 확인되지 않은 역할·친족 관계를 새로 확정하지 않는다.

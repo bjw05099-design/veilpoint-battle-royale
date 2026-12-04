@@ -1,5 +1,8 @@
 # VEILPOINT | 2015년 전쟁 배경과 인물극을 연결하는 서사 설계 (v2)
 
+> **Historical reference — standalone campaign planning retired on 2026-12-04.** Current production follows the
+> [Aden island open-world standard](ADEN_ISLAND_OPEN_WORLD.md).
+
 아래 내용은 2015년 배경과 인물 설정을 정리한 이전 설계안이다. 현재
 캠페인의 사건 순서, 말투와 결말은 [12장 대본](ADEN_CAMPAIGN_SCREENPLAY_KO.md)을 따른다.
 12시간 본편의 장별 전체 플레이 분량은 아직 제작되지 않았다.

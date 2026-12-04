@@ -1,5 +1,8 @@
 # VEILPOINT Windows 검증 대기 목록
 
+> **Historical reference — prior plan or prototype validation, 2026-12-04.** Current production follows the
+> [Aden island open-world standard](ADEN_ISLAND_OPEN_WORLD.md).
+
 ## 빌드 대상
 
 - 직전 Windows 성공본은 `95b9d8d7840d8045a5c5898ceec015a866c852f7`이다. 이 패키지는 아덴 보행과 기능 회귀를 확인할 때 사용한다.

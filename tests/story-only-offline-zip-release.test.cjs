@@ -86,7 +86,7 @@ test('actual VEILPOINT CH01 entrypoint and all script dependencies make a story-
  assert.equal(entries.get('README.md').toString('utf8'),Story.README);
  assert.equal(entries.get('NOTICE.txt').toString('utf8'),Story.NOTICE);
  const doc=fs.readFileSync(path.join(ROOT,'docs/STORY_FIRST_RELEASE_PLAN.md'),'utf8');
- assert.match(doc,/First release: Windows PC story mode/);
+ assert.match(doc,/standalone campaign planning retired/);
 });
 
 test('story-only archive relabels an inherited BR menu link without altering source demo or Save & Exit',()=>{

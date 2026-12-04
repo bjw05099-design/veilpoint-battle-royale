@@ -1,5 +1,8 @@
 # 아덴 CH01 Unreal Engine 빌드
 
+> **Historical reference — prior plan or prototype validation, 2026-12-04.** Current production follows the
+> [Aden island open-world standard](ADEN_ISLAND_OPEN_WORLD.md).
+
 Unreal Engine 5.8의 `CH01_Aden`이 스토리 Windows 개발 패키지의 시작 레벨이다.
 기존 `CH01_Coast`는 별도의 네이티브 자동 회귀 레벨로 사용한다.
 스토리와 배틀로얄은 별도로 출시한다.

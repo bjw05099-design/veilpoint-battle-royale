@@ -1,5 +1,16 @@
 # VEILPOINT — Game Design Bible (GDB)
 
+Explore one continuous Aden-derived island, with real-world scale and
+sourced layouts preserved within selected areas. Missions can be encountered
+during exploration and use the same world and player systems. Keep
+characters and mission events original, and document the provenance of
+civilian geographic references and licensed assets. Follow the
+[open-world standard](ADEN_ISLAND_OPEN_WORLD.md) for active design and release
+requirements.
+
+<details>
+<summary>Historical concepts for the standalone campaign and separate modes</summary>
+
 > **2026-10-27 authoritative casting/gameplay update:** Story campaign is **combat-first** and played from the POV of fictional **대한민국 특수부대 이수혁 대위**. Fictional **국정원 요원 김지윤·조현지** are central supporting characters. The current native campaign uses **Aden, Yemen**, with a fictional cast and plot and the **12-chapter/12-hour** target. Older world concepts below date from the browser prototype. See [Combat Campaign Canon](COMBAT_CAMPAIGN_CANON.md) and [Campaign Design](CAMPAIGN_DESIGN.md). Earlier descriptions of an investigation-led playable cast below are superseded; no actual native battle system is claimed.
 
 **Version:** Design 0.1 · 2026-10-27 · **Status: proposal / NOT implemented**
@@ -70,3 +81,5 @@ The distinctiveness arises from systems and storytelling, not from copying other
 ## Current CH01 implementation checkpoint (2026-10-27)
 
 The offline browser now has `story.html` and `src/story-slice.js` for a **short** playable first-person relay/record/route-choice/exit loop, with local checkpoint saves, subtitles and optional evidence. This is only a **prototype vertical slice**, not a finished full chapter, twelve-hour campaign, server-authoritative multiplayer or native photoreal build. The 12-chapter/720-minute **planned** campaign budget is in [Campaign Design](CAMPAIGN_DESIGN.md), replacing the earlier eight-chapter count. Current BR remains an offline browser mode; the team mode and Signal Weather remain unimplemented.
+
+</details>

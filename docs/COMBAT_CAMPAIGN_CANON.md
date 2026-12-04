@@ -1,5 +1,8 @@
 # VEILPOINT — Canon update: Korean special-forces captain, NIS cast, combat-first campaign
 
+> **Historical reference — standalone campaign planning retired on 2026-12-04.** Current production follows the
+> [Aden island open-world standard](ADEN_ISLAND_OPEN_WORLD.md).
+
 The [current 12-chapter screenplay](ADEN_CAMPAIGN_SCREENPLAY_KO.md) governs
 chapter names, scene order, dialogue and the ending. Use the established cast,
 premise and campaign-wide activity budget below when producing its scenes.

@@ -18,9 +18,25 @@
 
 ## Production development
 
+- Follow the [Aden island open-world development standard](docs/ADEN_ISLAND_OPEN_WORLD.md)
+  for task selection, map scope, missions and release acceptance. It supersedes
+  the standalone campaign and full-city plans.
+- Build one continuous island from selected key areas of Aden, targeting
+  **100 km²**. Preserve supported **1:1** dimensions, terrain, road alignment
+  and relative civilian layout inside retained areas. Record original
+  coordinates and island transforms, and identify authored connections.
+- The standalone story campaign, story-first release, and 12-chapter,
+  12-hour targets are retired. Author any new narrative as in-world open-world
+  missions with exploration before and after. Separate Battle Royale and team
+  multiplayer are outside the active release plan.
+- Deliver photorealistic graphics in play with an installed Windows base
+  game of **less than 100 GB**. Measure cooked builds as content grows and
+  verify the complete installed release candidate against the byte limit
+  defined in the open-world standard.
+
 - Unreal Engine 5.8 in `Unreal/Veilpoint` is the only production runtime and
-  development target for the game, maps, Story and Battle Royale. Add playable
-  features and release builds through Unreal. Browser and WebView2 prototypes
+  development target for the open world. Add playable features and release
+  builds through Unreal. Browser and WebView2 prototypes
   are historical references and legacy regression fixtures.
 - Author all game scenes directly in the Unreal project, including cinematics,
   in-world broadcasts, lighting, character animation and visual effects. Do not
@@ -29,14 +45,9 @@
   before assembling, rendering and testing the game in Unreal.
 
 - Preserve Windows PC keyboard/mouse controls, F interaction, and middle-click
-  marking. Story and Battle Royale ship separately, with story first.
-- Allocate 100% of ongoing development to photorealistic shared Unreal
-  foundations across seven areas: in-game firearm visuals, the gameplay weapon
-  engine, world and character physics, animation, textures and materials,
-  playable map implementation, and graphics. Story mode and Battle Royale
-  each have a 0% share. Keep this allocation until the user changes it.
-  Count shared work and its stabilization once. Choose the mix within the
-  shared group for the next playable increment.
+  marking. Prioritize the playable island, streaming, performance and reusable
+  Unreal foundations across movement, animation, materials, physics, gameplay
+  and graphics. Choose the next increment against the open-world milestones.
 - Use observable references for visual scale, proportion, lighting and surface
   response. Author firearm exteriors, first-person animation and sound and
   visual effects for on-screen presentation. Tune shared weapon behavior as
@@ -54,29 +65,25 @@
   geometry, traversal and collision. Pause development on the field map,
   regional atlas, minimap and their controls, pins and display layers until
   the user resumes map interface work.
-- Keep dialogue, cinematics, objectives, branches and encounter placement
-  in chapter-owned content. Existing playable scenes can serve as regression
-  fixtures for shared work. Check reused assets, gameplay and save recovery
-  when a foundation change affects them. Preserve checkpoint identifiers and
-  save compatibility.
-  See [story-first development plan](docs/STORY_FIRST_RELEASE_PLAN.md#reusable-foundations-and-chapter-content).
+- Keep dialogue, cinematics, objectives and choices in mission content. Test
+  mission entry, save/resume and return to exploration in the same world.
+  Use existing playable scenes for regression checks of reused systems,
+  including checkpoint compatibility.
 - Develop shared world and gameplay physics to the [native physics production standard](docs/NATIVE_PHYSICS_STANDARD.md).
   Use measured physical references where available and verify representative
   motion and collisions in the playable Unreal project.
 - Develop gameplay firearms against the [native firearm production standard](docs/NATIVE_WEAPON_RELOAD.md#firearm-production-standard).
   Keep shared weapon behavior separate from each firearm's assets and data so
-  both modes can reuse it and chapter changes can select a different loadout.
+  missions and free exploration can reuse it.
 - Use [the model work allocation guide](docs/MODEL_WORK_ALLOCATION.md) when
   choosing or scoping development work. Use the model and reasoning level
   selected for the session when available. Use Sol 6.2 High as the default
   and minimum reasoning level for Sol development. Explicitly requested work
   takes priority. Use the guide's task criteria when a setting is not visible.
-- Build production Aden scenery from registered real-world sources at 1:1
-  scale. Preserve the sourced terrain, public road alignment, ordinary
-  building footprints and their known dimensions. Missing elevations,
-  heights, interiors and historical evidence remain missing. Keep synthetic
-  fixtures in the separate developer lab and exclude restricted facility
-  interiors and operational details from production inputs.
+- Use registered real-world sources for selected civilian areas. Preserve
+  provenance and mark gaps in elevations, buildings and historical evidence.
+  Keep synthetic test fixtures in the developer lab and exclude restricted
+  facility interiors and operational details from production inputs.
 - Read `docs/GAME_DEV_TOOLCHAIN.md` before asset or native-build work. Prefer the
   installed Blender, geometry/GIS, validation and profiling tools when applicable.
   Portable tool locations live in ignored `.tools/paths.json`; dependencies are
@@ -92,5 +99,5 @@
   this public repository or run unreviewed pull-request code on it.
 - Keep Unreal 5.8 compatibility. Preserve separate evidence for tool installation,
   asset export, native compilation, packaged files, actual game launch and GPU
-  measurements. Do not claim full Aden coverage, photorealistic art or 96-human
-  WAN validation from synthetic fixtures or a successful package build.
+  measurements. Record island area, installed bytes, visual quality and
+  target-hardware frame times with evidence appropriate to each claim.

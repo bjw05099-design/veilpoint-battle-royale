@@ -1,5 +1,8 @@
 # VEILPOINT 스토리 모드 — 게임플레이 영상 분석 적용 명세 (2026-11-09)
 
+> **Historical reference — standalone campaign planning retired on 2026-12-04.** Current production follows the
+> [Aden island open-world standard](ADEN_ISLAND_OPEN_WORLD.md).
+
 > **근거와 한계:** 프로젝트 소유자가 제공한 약 14분 18초 분량 게임플레이 화면 분석(전체 5초 간격, 주요 구간 2초 간격 확인)을 참고한 **2차 분석 입력**이다. 이 문서 작성 도구가 영상의 전 프레임·오디오를 독립적으로 재검증한 것은 아니다. 오디오 품질·동작 프레임·플레이 자유도·AI의 실제 자율성에 대한 확정 판단은 보류한다. 5시간 분량의 유튜브 영상 전체에 대한 분석이 아니다.
 >
 > **목표:** 특정 타 작품의 장면/대사/지도/미션을 재현하는 것이 아니라, **이전의 사건과 인물 행동이 다음 플레이어 행동의 납득 가능한 이유를 만든다**는 장면 설계 원리를 VEILPOINT 고유 세계에 구현한다.

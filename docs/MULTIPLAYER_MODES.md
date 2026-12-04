@@ -1,4 +1,8 @@
 # VEILPOINT — Multiplayer and Battle Royale Specification
+
+> **Historical reference — prior plan or prototype validation, 2026-12-04.** Current production follows the
+> [Aden island open-world standard](ADEN_ISLAND_OPEN_WORLD.md).
+
 **Design 0.1; 2026-11-10 release-order correction.** The first release
 is the standalone Windows **single-player story**, and Battle Royale is a
 **later release**. The BR96 target is **16 squads of 6 (96 humans)**; the

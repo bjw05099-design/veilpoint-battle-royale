@@ -1,14 +1,16 @@
 # VEILPOINT — Aden geographic & architectural reference (owner-approved, 2026-11-07)
 
-**Primary real-world reference:** Aden, southern Yemen; **historical visual baseline:** approximately 2015, the year in which the conflict escalated significantly. The native campaign uses actual names for **Aden, southern Yemen**, and the **Gulf of Aden**. Use a real district name only where public geographic evidence places the scene in that district. The campaign takes place in 2015. Its named political figures, plot events and Korean deployment are fictional. [UNESCO historic city entry](https://whc.unesco.org/en/tentativelists/6858/) · [World Bank district map](https://documents1.worldbank.org/curated/en/178151468340853860/pdf/687890ESW0P077075230Aden0CDS0090908.pdf)
+Aden, southern Yemen, provides civilian geography and architecture references
+for the island, with circa 2015 imagery and records where available. Cite the
+source and observation date when using a district name, building form or
+landscape feature. [UNESCO historic city entry](https://whc.unesco.org/en/tentativelists/6858/) · [World Bank district map](https://documents1.worldbank.org/curated/en/178151468340853860/pdf/687890ESW0P077075230Aden0CDS0090908.pdf)
 
-## Scope supersession — 2026-11-09 (owner decision)
+The [Aden island open-world standard](ADEN_ISLAND_OPEN_WORLD.md) sets
+the **100 km²** map target and **1:1** scale within the selected areas.
+The combined island boundary and connections are authored. The 350m offline
+demo is a separate test site.
 
-**OLD TARGET REVOKED:** The planned map size of **one third of Aden** is no longer a target. The long-term map objective is **all of Aden's civilian urban area at 1:1 real-world scale (one world metre per represented metre)**, with real geographic/architectural fidelity as supported by dated, licensed public data. The geographic target is Aden itself; fictional character/event canon remains creative fiction. **No exact-replica achievement is implied.** Do not extrapolate a numeric total map width, area or count from an overview image without a defensible boundary dataset.
-
-**Map architecture:** tile public heightfields and civilian scenery in 512-metre squares, stream budgeted nearby tiles, and use high/medium/far LOD plus robust tile-edge seam checks. Authentic topographic elevation is distinct from building-scale scans. 2015 is the campaign's reference period; observations made in other years require explicit temporal qualifications. The 350m offline demo remains a separate playable test site and is **not georeferenced or a delivered tile of a fully built Aden**. Its existing collision/save/BR96 logic must not be broken to claim the new coverage.
-
-**Data & safety:** publicly licensed, date-provenanced civil geography, topography, shorelines and streets can inform the visual city. No real-time conflict intelligence, protected/restricted building internals, current checkpoint layout or tactical operational site placement; fictionalize such locations. Collect attribution/ODbL/Copernicus notices and verify rights before import. New target requires native UE5 World Partition + Landscape + assets + real QA; source-only math is not that implementation.
+**Data & safety:** publicly licensed, date-provenanced civil geography, topography, shorelines and streets can inform the visual city. No real-time conflict intelligence, protected/restricted building internals, current checkpoint layout or tactical operational site placement; fictionalize such locations. Collect attribution/ODbL/Copernicus notices and verify rights before import. Validate the native island in Unreal with the production terrain, assets and streaming configuration.
 
 **Decision:** Real-world geographical, urban and architectural fidelity is required. Do not substitute a generic sand-desert map, random box-city, or undifferentiated Middle Eastern architecture for researched Aden landscapes. The earlier browser terrain and the original UE5 port blockout are prototype references. For native geographic coverage and limitations, see the registered source build below.
 

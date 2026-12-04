@@ -1,5 +1,8 @@
 # Shared harbor, CH01 cover and BR96 combat increment
 
+> **Historical reference — prior plan or prototype validation, 2026-12-04.** Current production follows the
+> [Aden island open-world standard](ADEN_ISLAND_OPEN_WORLD.md).
+
 ## Implemented scope
 
 - The shared city building at (114, 10) and CH01 east harbor building at (42, -38)

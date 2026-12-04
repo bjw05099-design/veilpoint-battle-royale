@@ -1,4 +1,8 @@
 # VEILPOINT — 14분 18초 레퍼런스 플레이 분석을 활용한 CH01 장면 인과 설계
+
+> **Historical reference — standalone campaign planning retired on 2026-12-04.** Current production follows the
+> [Aden island open-world standard](ADEN_ISLAND_OPEN_WORLD.md).
+
 **2026-11-09 · 제작 기준 / 구현 과제 / 검증표**
 
 ## 자료의 출처와 확인 범위

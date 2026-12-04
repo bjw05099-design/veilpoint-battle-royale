@@ -1,5 +1,8 @@
 # VEILPOINT · 마지막 차가 떠난 뒤
 
+> **Historical reference — standalone campaign planning retired on 2026-12-04.** Current production follows the
+> [Aden island open-world standard](ADEN_ISLAND_OPEN_WORLD.md).
+
 철수 차량이 교차로를 떠날 때 무전에서는 아직 집결하라고 한다. 마라가 차를 보고 묻는다. “저 차, 돌아오나요?” 이수혁은 대답을 못 한다. 몇 시간 뒤 그는 그때 들었던 목소리의 주인 라미 소령과 함께 싸운다. 라미가 몇 시간 전에 내렸던 철수 명령이 또 울리고, 이번에 물러서라는 말이 닿으면 대대의 두 소대가 서로를 적으로 보게 된다.
 
 첫 플레이 목표는 **12장, 720분**이다. 예멘 정부군 3대대와의 공동 작전이 CH02부터 마지막 교전까지 이어진다. 현재 UE5에는 전 장을 연결하는 짧은 흐름, CH02·CH05·CH11의 교전 세 곳, 세 분기와 결말이 있다. 아래의 장별 장면 길이, 대규모 전투, 성우 녹음과 별도 연출 레벨은 본편 제작 분량이다.

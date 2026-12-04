@@ -1,5 +1,8 @@
 # VEILPOINT — Multiplayer modes and shared-world originality
 
+> **Historical reference — prior plan or prototype validation, 2026-12-04.** Current production follows the
+> [Aden island open-world standard](ADEN_ISLAND_OPEN_WORLD.md).
+
 **Design status:** target specification only. **No shipping online multiplayer is claimed.** Complements [campaign](CAMPAIGN_DESIGN.md), [product vision](PROJECT_VISION.md) and [release roadmap](FINAL_RELEASE_ROADMAP.md).
 
 ## Mode selection
