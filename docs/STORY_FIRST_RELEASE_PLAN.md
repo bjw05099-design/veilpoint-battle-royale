@@ -1,4 +1,8 @@
 # VEILPOINT · Story-first release and development allocation
+
+> **Historical reference — standalone campaign planning retired on 2026-12-04.** Current production follows the
+> [Aden island open-world standard](ADEN_ISLAND_OPEN_WORLD.md).
+
 **Production direction · 2026-11-18.** Both Windows releases use Unreal
 Engine 5.8. The campaign ships first. Development belongs under
 `Unreal/Veilpoint`; earlier WebView2 and offline browser work is reference

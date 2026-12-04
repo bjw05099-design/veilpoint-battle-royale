@@ -1,4 +1,8 @@
 # VEILPOINT — Aden full-city 1:1 scope and build gates
+
+> **Historical reference — full-city scope retired on 2026-12-04.** Current production follows the
+> [Aden island open-world standard](ADEN_ISLAND_OPEN_WORLD.md).
+
 **Effective 2026-11-09; owner supersedes the previous one-third-size request.**
 
 ## Binding target versus achieved state

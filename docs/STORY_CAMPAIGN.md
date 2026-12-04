@@ -1,5 +1,8 @@
 # VEILPOINT — STORY / The Broken Signal
 
+> **Historical reference — standalone campaign planning retired on 2026-12-04.** Current production follows the
+> [Aden island open-world standard](ADEN_ISLAND_OPEN_WORLD.md).
+
 See the [current campaign screenplay](ADEN_CAMPAIGN_SCREENPLAY_KO.md) for
 the production plot, character dialogue and ending.
 

@@ -1,5 +1,8 @@
 # Harbor interior and companion continuity
 
+> **Historical reference — prior plan or prototype validation, 2026-12-04.** Current production follows the
+> [Aden island open-world standard](ADEN_ISLAND_OPEN_WORLD.md).
+
 This increment completes the usable interior of the two loading halls added in
 PR #870. It does not add a campaign chapter or claim surveyed Aden geometry.
 

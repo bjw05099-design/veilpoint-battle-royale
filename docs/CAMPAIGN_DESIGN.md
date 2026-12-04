@@ -1,5 +1,8 @@
 # VEILPOINT — 12-hour campaign & original multiplayer direction
 
+> **Historical reference — standalone campaign planning retired on 2026-12-04.** Current production follows the
+> [Aden island open-world standard](ADEN_ISLAND_OPEN_WORLD.md).
+
 The [current screenplay](ADEN_CAMPAIGN_SCREENPLAY_KO.md) contains the full
 720-minute chapter treatment and supersedes the older story events below.
 

@@ -1,3 +1,19 @@
+# VEILPOINT requirements and verification record
+
+## Active release requirements · 2026-12-04
+
+| Requirement | Acceptance evidence |
+| --- | --- |
+| OW-01 · One Aden-derived island, about 100 km² | Measured island boundary and playable routes spanning selected areas |
+| OW-02 · Real-world scale and relative layouts | 1:1 coordinate, distance, elevation and footprint checks against documented sources |
+| OW-03 · Optional world missions | Native mission entry, save/resume, completion and continued exploration |
+| OW-04 · Photoreal graphics in play | Representative Windows captures and measured frame times through coastal, urban and interior routes |
+| OW-05 · Base installation under 100 GB | Installed Windows release candidate totals less than 100,000,000,000 bytes |
+
+See the [open-world standard](ADEN_ISLAND_OPEN_WORLD.md) for implementation
+and scope. The dated entries below are historical validation and requirements
+records for the earlier prototypes and release plans.
+
 ## 2026-11-04 PC remappable CH01 light and objective navigation (R-01 / R-14 / R-23)
 - **Playable input improvement candidate:** The existing finite-battery CH01 headlamp and objective-marker cycling now accept independent PC key bindings through the shared offline settings. Default L/B keys coexist with the familiar F/N shortcuts until remapped; visible prompts follow the effective keys. No extra ammunition, magical sensing or simulation changes are introduced.
 - **Cross-mode compatibility:** Old saved PC bindings are expanded without losing existing customized actions. The local two-client team prototype retains its legacy F-to-fire shortcut when Space is the default fire key, even though F is also a CH01-only headlamp alias. BR, CH01 and team client regression tests are required on the final PR head.

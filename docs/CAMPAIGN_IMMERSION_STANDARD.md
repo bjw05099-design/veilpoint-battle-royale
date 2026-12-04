@@ -1,5 +1,8 @@
 # VEILPOINT — Campaign Immersion & Cinematic Quality Standard
 
+> **Historical reference — standalone campaign planning retired on 2026-12-04.** Current production follows the
+> [Aden island open-world standard](ADEN_ISLAND_OPEN_WORLD.md).
+
 **Owner requirement, 2026-10-27:** The single-player campaign must aspire to an experience more immersive than a film, **not merely imitate a film's visuals**. This is a mandatory product ambition and **not an achievement claim**. Measure what can actually be tested, gather independent human assessments, and state gaps.
 
 **CH01 incremental implementation (2026-10-27):** The browser preview includes an original, fictional three-human-opponent encounter with finite shots with player-controlled aim/fire, readable threat count, one-use 김지윤 support and 조현지 progression callouts. The encounter is deliberately non-graphic and is not proof of cinematic immersion, complete ally AI, voice performance, measured combat share or full mission runtime. Local checkpoint v2 records encounter state and migrates v1 saves. Human browser playtests remain required.

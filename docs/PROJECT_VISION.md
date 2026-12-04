@@ -1,5 +1,20 @@
 # VEILPOINT — Product Vision & Engineering Quality Gates
 
+VEILPOINT is an original first-person open world on Windows PC, made in
+Unreal Engine 5.8. The world is one island assembled from selected major
+areas of Aden at **1:1** scale and about **100 km²**. Story is delivered
+through missions inside the world. The release targets photoreal graphics
+in play and a base installation of **less than 100 GB**.
+
+The [open-world standard](ADEN_ISLAND_OPEN_WORLD.md) defines the scope and
+acceptance criteria. The [release roadmap](FINAL_RELEASE_ROADMAP.md) tracks
+the production sequence. Use licensed or original assets, preserve PC
+control remapping and motion accessibility, and report visual quality and
+frame-time results from named hardware.
+
+<details>
+<summary>Historical product vision and earlier three-mode requirements</summary>
+
 **Owner objective:** Deliver an original, visually convincing first-person game with a story campaign, server-authoritative team multiplayer and battle royale that minimizes perceptual discrepancies between real captured footage and interactive scenes. Aim to compete at the highest level of visual fidelity, responsiveness and stability. This is an *aspirational target*, not a claim of current capability or measured superiority over any existing game.
 
 **Recorded:** 2026-10-27 · **Status:** engineering design target, NOT completed implementation.
@@ -79,3 +94,5 @@ The **12-hour, 12-chapter fictional Middle Eastern civil-conflict story campaign
 ## Story cinematic immersion: player agency over passive spectacle (2026-10-27)
 
 The 12-hour combat-first campaign starring fictional ROK Captain Lee and NIS supporting characters must pursue **an experiential level of immersion beyond passively viewing cinema**, combining controllable original set pieces, responsive world state, cinematic sound and performance, believable AI allies, narrative consequences, first-person physical presence, accessibility and stable frametimes. Cinematic graphics alone or non-interactive cutscenes do **not** qualify. Validate through real playthroughs and independent reviewer evidence, not self-declared superiority; see [Campaign Immersion Standard](CAMPAIGN_IMMERSION_STANDARD.md). All current engine/hardware/multiplayer and 165Hz limitations remain explicitly unverified.
+
+</details>

@@ -1,5 +1,8 @@
 # VEILPOINT — 30-day accelerated production plan
 
+> **Historical reference — prior plan or prototype validation, 2026-12-04.** Current production follows the
+> [Aden island open-world standard](ADEN_ISLAND_OPEN_WORLD.md).
+
 Start: 2026-10-27 11:00 Asia/Seoul. The automation began with a 744-run plan but was extended to an **open-ended hourly recurrence**. It runs at scheduled executions, subject to platform/account limits. Work happens at individual scheduled executions, not continuously in between; tool or compute limits can cause an iteration to be blocked.
 
 ## Throughput policy

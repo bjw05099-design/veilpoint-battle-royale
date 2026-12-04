@@ -52,13 +52,15 @@ test('optional story-only host blocks BR and terrain navigation at every entry p
  assert.doesNotMatch(manual,/story-only.*native UE5 game/i);
 });
 
-test('current quick start cannot advertise obsolete E as CH01 default or touch as a PC release path',()=>{
- const latest=readme.slice(0,readme.indexOf('### Current gameplay features'));
- assert.match(latest,/F.*interact|F.*상호작용|F.*interaction/i);
- assert.match(latest,/PC-only|Windows PC only/i);
- assert.doesNotMatch(latest,/E interact|E collect resources|press \*\*E\*\*/i);
- assert.match(latest,/80% firearms, weapon engine, physics engine and maps \/ 20% story mode \/ 0% Battle Royale/);
- assert.match(latest,/ship separately, with story first/);
+test('legacy PC quick start retains F interaction under the current open-world direction',()=>{
+ const [direction, legacy] = readme.split('<details>');
+ assert.match(direction,/Windows PC-only Unreal Engine 5\.8/i);
+ assert.match(direction,/100 km²/);
+ assert.match(direction,/1:1 scale/);
+ assert.match(direction,/less than 100 GB/i);
+ assert.match(direction,/missions inside the open\s+world/i);
+ assert.match(legacy,/F.*interact|F.*상호작용|F.*interaction/i);
+ assert.doesNotMatch(legacy,/E interact|E collect resources|press \*\*E\*\*/i);
 });
 
 test('CDP runner gives slow Chrome a bounded chance but never turns failed startup into passing geometry',()=>{

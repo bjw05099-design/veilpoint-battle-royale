@@ -1,5 +1,8 @@
 # VEILPOINT — 오프라인 지형 타일 반입·입체 시각화 (2026-11-10)
 
+> **Historical reference — prior plan or prototype validation, 2026-12-04.** Current production follows the
+> [Aden island open-world standard](ADEN_ISLAND_OPEN_WORLD.md).
+
 ## 구현 목표와 실제 상태
 
 PR의 개발 초점은 **아덴 전체 민간 도시 1:1 제작을 위한 지형 반입 경로**와 **실제 고도값으로 계산한 입체 지형 표현**입니다. 신규 `terrain.html` 화면은 본편 BR/CH01/BR96 게임과 분리되어 있고, **2026-11-10 기준 실제 아덴 검증 고도 타일은 0개**입니다. 자체 생성한 512m × 512m 샘플 타일과 저층 창작 건물은 정확한 실측 아덴의 형태를 증명하지 않습니다.

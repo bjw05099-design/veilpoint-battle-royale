@@ -1,5 +1,8 @@
 # 31-day production roadmap — VEILPOINT
 
+> **Historical reference — prior plan or prototype validation, 2026-12-04.** Current production follows the
+> [Aden island open-world standard](ADEN_ISLAND_OPEN_WORLD.md).
+
 This is a prioritization proposal, not a guarantee of features, quality or hourly contributions. Changes should be inspected and committed only after tests succeed. Never report an unverified milestone as complete.
 
 ## Phase 0 — 2026-10-27 before 11:00 KST

@@ -1,36 +1,23 @@
-# VEILPOINT — Story-first PC development
+# VEILPOINT — Aden island open world
 
-**Production development is Windows PC-only on Unreal Engine 5.8.** Open
-[`Unreal/Veilpoint/Veilpoint.uproject`](Unreal/Veilpoint/Veilpoint.uproject).
-Development is split **80% firearms, weapon engine, physics engine and maps / 20% story mode / 0% Battle Royale**.
-Battle Royale-specific development is paused.
-The two modes ship separately, with story first. The verified editor authoring command creates
-`CH01_Aden`, then selects it as the native game's startup map.
-[Native Aden workflow](docs/UE5_NATIVE_ADEN_CH01.md)
+VEILPOINT is a **Windows PC-only Unreal Engine 5.8** open-world project.
+Open [Veilpoint.uproject](Unreal/Veilpoint/Veilpoint.uproject) for native development.
 
-The game and its cinematics are authored and rendered directly in Unreal.
-See [production rules](AGENTS.md) for the asset and tool workflow.
+- **World:** One continuous island built from selected major areas of Aden,
+  targeting **100 km²**. Retained terrain, streets and civilian building
+  layouts use real-world **1:1 scale** and preserve their sourced proportions
+  and relative placement.
+- **Missions:** Any new story takes place through missions inside the open
+  world. The standalone campaign and its story-first release plan are retired.
+- **Release targets:** Photorealistic graphics in play and an installed
+  Windows game of **less than 100 GB**. Separate Battle Royale and team
+  multiplayer sit outside the current release plan.
 
-A fresh campaign opens with a five-minute, 17-shot Unreal cinematic. Aden's
-coast, competing broadcasts, fighting, a hostage recording and a fictional
-UN meeting set up Captain Lee's assignment in Aden, Yemen. The film then cuts to
-Lee's first-person crossing and hands the camera to the player at CH01.
-
-The native campaign follows Captain Lee's alliance with Major Rami's Yemeni
-army battalion against the rebels. The cast and depicted events are fictional.
-The short route through all twelve
-chapters includes Korean subtitles, three playable combat encounters, two
-player choices and a crossing that changes if its signal expires. The radio
-choice changes the last encounter. The 720-minute screenplay budgets 55%
-combat, 12% urgent movement and rescue, 25% narrative and 8% exploration.
-[Campaign screenplay](docs/ADEN_CAMPAIGN_SCREENPLAY_KO.md)
-
-Production Aden uses registered real-world public terrain, roads, and ordinary
-building outlines at 1:1 scale. Walkable terrain extends across 5.120 ×
-3.584 km. The civilian road and building inputs cover the registered pilot
-inside that terrain. BR continues under the
-Unreal project as a separate mode.
-[Aden source build](docs/ADEN_PUBLIC_SOURCE_BUILD.md)
+See the [open-world development standard](docs/ADEN_ISLAND_OPEN_WORLD.md),
+[release milestones](docs/FINAL_RELEASE_ROADMAP.md) and
+[repository development rules](AGENTS.md). The island and release targets
+remain in development. CH01 and the browser prototypes provide existing
+regression fixtures.
 
 <details>
 <summary>Archived browser and WebView2 prototype documentation</summary>
@@ -65,7 +52,7 @@ playtesting are still outstanding.
 
 ## Quick start
 
-For the current **story-first** Windows PC browser preview, open `story.html`. The optional combined development EXE opens CH01 first; `index.html` is the separate offline BR prototype. Alternatively, run from the project root:
+For the legacy Windows PC browser story preview, open `story.html`. The optional combined development EXE opens CH01 first; `index.html` is the separate offline BR prototype. Alternatively, run from the project root:
 
 ```bash
 python3 -m http.server 8080
@@ -98,42 +85,13 @@ Open `story.html` directly, or use the **스토리 CH01 프리뷰** button on th
 
 </details>
 
-### Native UE5 CH01 map authoring — Windows development gate (2026-11-10)
+### Existing native development maps
 
-For the installed Unreal Engine **5.8** plus Windows C++ build tools,
-`scripts/prepare-native-ch01-win64.ps1` checks the engine version, compiles
-`VeilpointEditor`, executes the actual editor map-generation script and
-verifies separate SHA-256 receipts for `CH01_Aden.umap` and the
-`CH01_Coast.umap` development map before selecting the sourced Aden map for
-startup. A small original civilian public courtyard adds **11 actual
-authored editor meshes**, with open pedestrian access and physical collision.
-The original 2015 Aden geography and fully built city are **not verified**.
-
-```powershell
-.\scripts\prepare-native-ch01-win64.ps1 -EngineRoot 'C:\Program Files\Epic Games\UE_5.8' -PreflightOnly
-.\scripts\prepare-native-ch01-win64.ps1 -EngineRoot 'C:\Program Files\Epic Games\UE_5.8'
-```
-
-The Windows build PC has compiled, authored and packaged CH01. The
-November 18 shelter build passed both escort routes, saving and broadcast
-in the actual game window and an offscreen run. RTX 3070 QHD performance
-and manual keyboard/mouse acceptance require separate measurements.
-[UE5 Windows CH01 authoring/build gate](docs/UE5_WIN64_BUILD_GATE.md)
-
-### Engine / fidelity direction
-
-The `Unreal/Veilpoint/` directory contains the UE5.8 story and BR development
-source, including the authored CH01 route, local checkpointing, replicated
-state and a physical convoy. The current environments use blockout assets.
-
-To make a full fidelity edition:
-
-1. Install UE 5.8 via Epic's official installer and use an appropriately equipped Windows development machine.
-2. Open `Unreal/Veilpoint/Veilpoint.uproject`, regenerate C++ project files and fix any version-specific API changes.
-3. Replace the initial `Entry` map with a curated production landscape and foliage/architecture assets licensed for distribution, add physically based materials, Nanite meshes and authored world lighting.
-4. Set up Lumen, Virtual Shadow Maps and platform-specific scalability, then test performance on target hardware.
-5. Add replicated game state, lobbies, server-hosted simulation, match discovery, objective UI, animations and detailed audiovisual effects.
-6. Validate networking under latency/packet loss, accessibility, anti-cheat and gameplay balance before any distribution.
+The Windows build PC has previously compiled, authored and packaged CH01.
+See the [CH01 authoring notes](docs/UE5_NATIVE_ADEN_CH01.md) and
+[public Aden source build](docs/ADEN_PUBLIC_SOURCE_BUILD.md) for reference
+data and regression commands. These test builds cover individual routes and
+assets from earlier development.
 
 ## Tests
 

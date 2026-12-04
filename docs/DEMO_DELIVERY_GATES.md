@@ -1,5 +1,8 @@
 # VEILPOINT demo delivery gates · 2026-11-27
 
+> **Historical reference — prior plan or prototype validation, 2026-12-04.** Current production follows the
+> [Aden island open-world standard](ADEN_ISLAND_OPEN_WORLD.md).
+
 **2026-11-18 production criteria.** VEILPOINT is a Windows PC game developed
 in Unreal Engine 5.8. Story ships first. Battle Royale has a separate release
 and network acceptance plan. Since 2026-11-28, the shared Unreal foundations

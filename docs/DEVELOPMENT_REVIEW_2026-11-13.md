@@ -1,5 +1,8 @@
 # VEILPOINT development review — 2026-11-13
 
+> **Historical reference — prior plan or prototype validation, 2026-12-04.** Current production follows the
+> [Aden island open-world standard](ADEN_ISLAND_OPEN_WORLD.md).
+
 This pass integrates the pending runtime work from PRs #852 and #864 with new
 world, CH01 combat and BR96 input fixes. The original commits retain their
 authorship. It does not count those earlier changes as newly authored features.
