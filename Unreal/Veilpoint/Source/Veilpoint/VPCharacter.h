@@ -64,7 +64,7 @@ class VEILPOINT_API AVPCharacter : public ACharacter
 {
     GENERATED_BODY()
 public:
-    AVPCharacter();
+    AVPCharacter(const FObjectInitializer& ObjectInitializer);
     virtual void BeginPlay() override;
     virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
     virtual void Tick(float DeltaSeconds) override;
@@ -135,6 +135,7 @@ public:
     bool CollectResource(FName Resource);
     UFUNCTION(BlueprintCallable, Category="Survival")
     bool IsAlive() const { return Health > 0.f && !bEliminated; }
+    bool IsPrecisionWalking() const;
     void RequestInteraction() { TryInteract(); }
     void RequestPrimaryAction() { TryTag(); }
     void ReleaseDesktopActions() { EndSprint(); EndSight(); StopJumping(); }

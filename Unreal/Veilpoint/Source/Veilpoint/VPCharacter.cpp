@@ -1,4 +1,5 @@
 #include "VPCharacter.h"
+#include "VPCharacterMovementComponent.h"
 #include "VPCombatRules.h"
 #include "VPWeaponRules.h"
 #include "VPWeaponViewPose.h"
@@ -26,7 +27,8 @@
 #include "Net/UnrealNetwork.h"
 #include "InputCoreTypes.h"
 
-AVPCharacter::AVPCharacter()
+AVPCharacter::AVPCharacter(const FObjectInitializer& ObjectInitializer)
+    : Super(ObjectInitializer.SetDefaultSubobjectClass<UVPCharacterMovementComponent>(ACharacter::CharacterMovementComponentName))
 {
     bReplicates = true;
     SetReplicateMovement(true);
@@ -100,7 +102,7 @@ void AVPCharacter::OnLocomotionUpdated(float DeltaSeconds, FVector OldLocation, 
     const FVector Travel = GetActorLocation() - OldLocation;
     const FVector Normal = Movement->CurrentFloor.HitResult.ImpactNormal;
     const double ContactDistance = VPFooting::GroundedTravelCm(Travel.X, Travel.Y, Travel.Z, Normal.X, Normal.Y, Normal.Z);
-    LocomotionCadence.Advance(ContactDistance, Movement->IsCrouching(), bSprinting);
+    LocomotionCadence.Advance(ContactDistance, Movement->IsCrouching(), bSprinting, IsPrecisionWalking());
     if (const auto* Base = Cast<UPrimitiveComponent>(GetMovementBaseObject()); Base && Base->GetMobility() == EComponentMobility::Static)
     {
         const double PlaneRise = VPFooting::GroundedRiseCm(Travel.X, Travel.Y, Travel.Z, Normal.X, Normal.Y, Normal.Z);
@@ -229,6 +231,16 @@ bool AVPCharacter::IsDesktopInputBlocked() const
     const AVPPlayerController* Desktop = Cast<AVPPlayerController>(Controller);
     return Desktop && (Desktop->IsDesktopMenuOpen() || Desktop->IsAdenOpening() || Desktop->GetAdenAtlasPage() != 0);
 }
+
+bool AVPCharacter::IsPrecisionWalking() const
+{
+    const auto* Desktop = Cast<AVPPlayerController>(Controller);
+    const auto* Movement = GetCharacterMovement();
+    return Desktop && Desktop->IsLocalController() && IsAlive() && !IsDesktopInputBlocked()
+        && Movement->IsMovingOnGround() && !Movement->IsCrouching() && !bSprintHeld && !bSprinting
+        && Desktop->IsInputKeyDown(EKeys::LeftAlt);
+}
+
 void AVPCharacter::BeginSprint()
 {
     if (!IsAlive() || IsDesktopInputBlocked()) return;

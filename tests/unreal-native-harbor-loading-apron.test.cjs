@@ -8,6 +8,18 @@ const {spawnSync}=require('node:child_process');
 const runtime=path.resolve(__dirname,'../Unreal/Veilpoint/Source/Veilpoint');
 const source=file=>fs.readFileSync(path.join(runtime,file),'utf8');
 
+test('native slow walk scales the combined movement input using the existing solver',()=>{
+ const pawn=source('VPCharacter.cpp'), movement=source('VPCharacterMovementComponent.cpp');
+ assert.match(pawn,/SetDefaultSubobjectClass<UVPCharacterMovementComponent>\(ACharacter::CharacterMovementComponentName\)/);
+ const walk=pawn.slice(pawn.indexOf('bool AVPCharacter::IsPrecisionWalking() const'),pawn.indexOf('void AVPCharacter::BeginSprint()'));
+ assert.match(walk,/IsLocalController\(\) && IsAlive\(\) && !IsDesktopInputBlocked\(\)/);
+ assert.match(walk,/IsMovingOnGround\(\) && !Movement->IsCrouching\(\) && !bSprintHeld && !bSprinting/);
+ assert.match(walk,/IsInputKeyDown\(EKeys::LeftAlt\)/);
+ assert.match(movement,/Super::ConsumeInputVector\(\)[\s\S]*?if \(!Pawn \|\| !Pawn->IsPrecisionWalking\(\)\) return Input;/);
+ assert.match(movement,/Input\.GetClampedToMaxSize\(1\.\) \* VPFooting::PrecisionWalkInputScale/);
+ assert.match(pawn,/LocomotionCadence\.Advance\(ContactDistance, Movement->IsCrouching\(\), bSprinting, IsPrecisionWalking\(\)\)/);
+});
+
 test('native harbor contains east-dock warehouse and cargo corridor geometry',()=>{
  const world=source('VPWorldBootstrap.cpp');
  for(const [x,y,z] of [[11300,-13700,450],[11300,-10200,400],
