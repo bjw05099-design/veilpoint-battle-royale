@@ -85,6 +85,25 @@ images for the geometry comparison and the field-lamp image to document that
 specific exposure result. Island lighting, hand contact and installed-build
 performance remain to be measured.
 
+### Laminate exterior draft
+
+Use the Blender authoring script to create the three solid, render-only
+laminate pieces for the AKM prototype. The shapes and grain are project-original
+art. Their proportions use the game's existing visual blockout and the
+fixed-stock laminate appearance recorded above.
+
+```powershell
+$blender = (Get-Content .tools/paths.json -Raw | ConvertFrom-Json).blender
+& $blender --background --factory-startup --threads 3 --python-exit-code 1 `
+  --python scripts/blender-author-akm-visual-furniture.py -- dist/akm-laminate
+```
+
+Use a fresh output directory. It contains the editable `.blend`, textured
+`.glb`, preview PNG and source-asset hashes. Blender 5.2.4 exported three
+meshes with 396 triangles and one embedded base-color texture. The next
+review is an Unreal import followed by on-screen scale, material and hand
+contact checks at the three review stations.
+
 ## Shared first-person motion
 
 Starting and stopping adds a small amount of inertia to the visible
