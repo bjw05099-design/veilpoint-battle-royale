@@ -41,3 +41,17 @@ function Assert-BuildPcNetFxSdk {
     }
     throw '[VEILPOINT native prerequisites] .NET Framework SDK 4.6+ is missing or incomplete. Open Visual Studio Installer > Build Tools 2022 > Modify > Individual components, install .NET Framework 4.8 SDK and .NET Framework 4.8 targeting pack, then retry. The bundled dotnet SDK or an installed .NET runtime does not provide NetFxSDK.'
 }
+
+function Assert-BuildPcNativePrerequisites([string]$EngineRoot,[string]$Project) {
+    $version=Get-Content -LiteralPath (Join-Path $EngineRoot 'Engine/Build/Build.version') -Raw | ConvertFrom-Json
+    $projectInfo=Get-Content -LiteralPath $Project -Raw | ConvertFrom-Json
+    if ($version.MajorVersion -ne 5 -or $version.MinorVersion -ne 8 -or $projectInfo.EngineAssociation -ne '5.8') {
+        throw 'The project requires Unreal 5.8.'
+    }
+    foreach ($relativePath in @('Engine/Build/BatchFiles/Build.bat','Engine/Build/BatchFiles/RunUAT.bat','Engine/Binaries/Win64/UnrealEditor-Cmd.exe')) {
+        if (!(Test-Path -LiteralPath (Join-Path $EngineRoot $relativePath) -PathType Leaf)) {
+            throw "Unreal tool is missing: $relativePath"
+        }
+    }
+    Assert-BuildPcNetFxSdk
+}

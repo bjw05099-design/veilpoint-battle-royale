@@ -1,24 +1,23 @@
 [CmdletBinding()]
 param(
  [Parameter(Mandatory=$true)][string]$EngineRoot,
- [ValidateSet('preflight','compile','author-package')][string]$Operation='preflight'
+ [ValidateSet('preflight','compile','open-world-package','author-package')][string]$Operation='preflight'
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'build-pc-native-file-hash.ps1')
+. (Join-Path $PSScriptRoot 'build-pc-native-prerequisites.ps1')
 if ($env:OS -ne 'Windows_NT') { throw 'Native builds require the connected Windows PC.' }
 $repo=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $engine=[IO.Path]::GetFullPath($EngineRoot)
-$version=Get-Content -LiteralPath (Join-Path $engine 'Engine/Build/Build.version') -Raw | ConvertFrom-Json
-if ($version.MajorVersion -ne 5 -or $version.MinorVersion -ne 8) { throw 'The project requires Unreal 5.8.' }
+$project=Join-Path $repo 'Unreal/Veilpoint/Veilpoint.uproject'
 $build=Join-Path $engine 'Engine/Build/BatchFiles/Build.bat'
-if (!(Test-Path -LiteralPath $build)) { throw 'Unreal Build.bat is missing.' }
 $logs=Join-Path $repo 'dist/native-build-logs'
 $reportDir=Join-Path $repo 'dist/game-dev'
 New-Item -ItemType Directory -Force $logs,$reportDir | Out-Null
 $report=[ordered]@{schema='veilpoint-native-pc-job-v1';operation=$Operation;sourceSha=(git -C $repo rev-parse HEAD);status='FAILED';nativeRuntimeVerified=$false;offscreenRenderVerified=$false;windowRenderVerified=$false;humanInputVerified=$false;gpuPerformanceVerified=$false}
 try {
-    & (Join-Path $PSScriptRoot 'prepare-native-ch01-win64.ps1') -EngineRoot $engine -PreflightOnly
+    Assert-BuildPcNativePrerequisites -EngineRoot $engine -Project $project
     if ($Operation -eq 'preflight' -and ![string]::IsNullOrWhiteSpace($env:VEILPOINT_TOOL_ROOT)) {
         $retainedRoot=Join-Path ([IO.Path]::GetFullPath($env:VEILPOINT_TOOL_ROOT)) 'native-packages'
         if (Test-Path -LiteralPath (Join-Path $retainedRoot 'latest-verified.json') -PathType Leaf) {
@@ -27,7 +26,6 @@ try {
         }
     }
     if ($Operation -eq 'compile') {
-        $project=Join-Path $repo 'Unreal/Veilpoint/Veilpoint.uproject'
         $before=$ErrorActionPreference
         $ErrorActionPreference='Continue'
         try {
@@ -39,7 +37,16 @@ try {
         if (!(Test-Path -LiteralPath $module -PathType Leaf) -or (Get-Item -LiteralPath $module).Length -lt 4096) { throw 'Build returned success without the native Veilpoint Editor module.' }
         $report.moduleSha256=Get-NativeBuildSha256 $module
         $report.status='EDITOR_COMPILED_NOT_RUNTIME_TESTED'
+    } elseif ($Operation -eq 'open-world-package') {
+        $archive=Join-Path $repo 'dist/open-world-win64'
+        & (Join-Path $PSScriptRoot 'build-native-win64.ps1') -EngineRoot $engine -OpenWorld -Configuration Shipping -ArchiveDirectory $archive
+        $package=Get-Content -LiteralPath (Join-Path $archive 'veilpoint-win64-manifest.json') -Raw | ConvertFrom-Json
+        $report.map=$package.map
+        $report.installedBytes=$package.installedBytes
+        $report.installedSizePassed=$package.installedSizePassed
+        $report.status=$package.status
     } elseif ($Operation -eq 'author-package') {
+        $report.buildScope='CH01_REGRESSION'
         & (Join-Path $PSScriptRoot 'prepare-native-ch01-win64.ps1') -EngineRoot $engine -PackageNative
         $report.status='PACKAGED_NOT_RUNTIME_TESTED'
         $infoPath=Join-Path $repo 'dist/native-win64/Windows/BUILD_INFO.json'

@@ -15,7 +15,7 @@ Open [Veilpoint.uproject](Unreal/Veilpoint/Veilpoint.uproject) for native develo
 
 See the [open-world development standard](docs/ADEN_ISLAND_OPEN_WORLD.md),
 [release milestones](docs/FINAL_RELEASE_ROADMAP.md) and
-[repository development rules](AGENTS.md). The island and release targets
+[repository development rules](AGENTS.md). See the [Windows build guide](docs/GAME_DEV_TOOLCHAIN.md#오픈월드-패키지) for the island packaging checks. The island and release targets
 remain in development. CH01 and the browser prototypes provide existing
 regression fixtures.
 
@@ -144,6 +144,9 @@ agent-desktop, geometry/GIS/LOD tools and the separate private Windows build wor
 Start with `SETUP_GAME_DEV.cmd` on the Windows development PC. Installation on a
 cloud/Linux host does not connect that PC or verify a native Unreal build.
 
+<details>
+<summary>Additional legacy browser prototype checks</summary>
+
 ## Local two-client team-objective prototype (development-only)
 
 Run `npm run team:server` from the repository root using Node.js 18+. Open **http://127.0.0.1:8765/** in two browser tabs, enter different names, press **Join**, then **Ready** in both tabs. Move with WASD/arrows or touch buttons; hold E/the capture button while inside the center objective. The 2D test client also supports **F/SPACE** to fire, **R** to reload, and touch buttons. The server determines sight/cover, shot cadence, finite ammunition (12 loaded + 24 carried), 90-tick reload and health; incapacitating the other player ends that round. No automatic healing, infinite ammo or client-authored hit/damage is permitted. The local server alone advances movement and scores; the first team to 3 uncontested captures wins. Both players can press Ready to replay. Run `npm run verify` for syntax, deterministic 60Hz rules, and two-client HTTP regression tests.
@@ -168,3 +171,5 @@ During an active BR match, progress is saved locally after important actions, on
 In the offline battle-royale page, open **그래픽 설정 → PC 자동 벤치마크 → 측정 준비**. Start/resume a match, play continuously for a 5-second warmup plus 120 seconds, then reopen settings and click **JSON 결과 저장**. The measurement is recorded only during an active, focused match; pausing, switching tabs, a large timing gap or changing graphics settings ends the run as incomplete. The browser does not upload any diagnostics. Save the JSON locally and share it voluntarily for analysis.
 
 The report distinguishes rendered callback interval statistics, **CPU renderer-draw time only**, and optional WebGL2 GPU timer data. An estimated 1% low and stutter counts are labelled with their calculation methods. It also records the chosen FPS cap, rendering scale and browser viewport, **not** verified physical display Hz or exact GPU/CPU identity. Even a successful run is *not* proof of sustained native QHD 165 FPS, Unreal Engine performance or end-to-end input latency. Use the actual RTX 3070 / **16 GB system RAM** Windows PC for the final benchmarks. The user must run the candidate locally; CI and remote development cannot measure that machine.
+
+</details>

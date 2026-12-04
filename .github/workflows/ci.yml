@@ -1,4 +1,4 @@
-name: VEILPOINT offline gameplay and story tests
+name: VEILPOINT prototype regression checks
 on:
   push:
     branches: ['**']

@@ -23,7 +23,7 @@ jobs:
         shell: powershell
         run: |
           $r=Get-Content controller/build-request.json -Raw | ConvertFrom-Json
-          if ($r.schema -ne 'veilpoint-pc-build-v1' -or $r.source_sha -cnotmatch '^[0-9a-f]{40}$' -or $r.operation -notin @('preflight','compile','author-package')) { throw 'Invalid build request' }
+          if ($r.schema -ne 'veilpoint-pc-build-v1' -or $r.source_sha -cnotmatch '^[0-9a-f]{40}$' -or $r.operation -notin @('preflight','compile','open-world-package','author-package')) { throw 'Invalid build request' }
           "SOURCE_SHA=$($r.source_sha)" >> $env:GITHUB_ENV
           "BUILD_OPERATION=$($r.operation)" >> $env:GITHUB_ENV
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -56,6 +56,7 @@ jobs:
           path: |
             source/dist/native-build-logs/
             source/dist/native-win64/veilpoint-win64-manifest.json
+            source/dist/open-world-win64/veilpoint-win64-manifest.json
             source/dist/game-dev/native-job.json
           if-no-files-found: warn
           retention-days: 14
