@@ -90,6 +90,31 @@ def author_traversal_lab(configure_daylight, verify_saved_daylight, verify_colli
     for x in range(-1450, 1551, 300):
         block(f"Lab_CentreTick_{x}", (x, 0, 1), (36, 10, 2), "edge", solid=False)
 
+    # Keep the review fixtures in the west margin, clear of the traversal lanes.
+    review_stations = {
+        "LabEquipmentDaylight": (-1750., -990., 0.),
+        "LabEquipmentShade": (-1750., -470., 0.),
+        "LabEquipmentInterior": (-1780., 1040., 0.),
+    }
+    for tag, position in review_stations.items():
+        marker = spawn(unreal.TargetPoint, position, unreal.Rotator(), tag)
+        marker.set_editor_property("tags", [tag])
+    block("Lab_EquipmentCanopy", (-1810., -450., 304.), (500., 440., 18.), "wall")
+    for y in (-650., -250.):
+        block(f"Lab_EquipmentCanopyPost_{y}", (-2010., y, 148.), (24., 24., 296.), "wall")
+    block("Lab_EquipmentRoomRoof", (-1780., 1040., 289.), (560., 440., 18.), "wall")
+    block("Lab_EquipmentRoomRear", (-2052., 1040., 140.), (16., 440., 280.), "wall")
+    block("Lab_EquipmentRoomFront", (-1508., 1040., 140.), (16., 440., 280.), "wall")
+    block("Lab_EquipmentRoomSide", (-1780., 1252., 140.), (528., 16., 280.), "wall")
+    for x in (-1986., -1574.):
+        block(f"Lab_EquipmentRoomEntry_{x}", (x, 828., 140.), (116., 16., 280.), "wall")
+    fixture = spawn(unreal.PointLight, (-1630., 1100., 250.), unreal.Rotator(), "Lab_EquipmentRoomLight")
+    light = fixture.get_component_by_class(unreal.PointLightComponent)
+    light.set_mobility(unreal.ComponentMobility.MOVABLE)
+    light.set_editor_property("intensity_units", unreal.LightUnits.LUMENS)
+    light.set_intensity(1900.)
+    light.set_attenuation_radius(500.)
+
     # The two routes finish at equal height using distinct collision geometry.
     stairs_y, ramp_y = -635., 635.
     for step in range(1, 8):
@@ -164,6 +189,13 @@ def author_traversal_lab(configure_daylight, verify_saved_daylight, verify_colli
     if editor.get_editor_world().get_world_settings().get_editor_property("default_game_mode") != mode:
         raise RuntimeError("Saved traversal level lost its game mode")
     reloaded = {actor.get_actor_label(): actor for actor in actors.get_all_level_actors()}
+    for tag, position in review_stations.items():
+        marker = reloaded[tag]
+        if not marker.actor_has_tag(tag) or marker.get_actor_location() != unreal.Vector(*position):
+            raise RuntimeError("Equipment review camera marker changed after reload: " + tag)
+    saved_light = reloaded["Lab_EquipmentRoomLight"].get_component_by_class(unreal.PointLightComponent)
+    if saved_light.get_editor_property("intensity") != 1900.:
+        raise RuntimeError("Equipment review interior light changed after reload")
     for name, (solid, dimensions) in authored.items():
         actor = reloaded[name]
         component = actor.get_component_by_class(unreal.StaticMeshComponent)

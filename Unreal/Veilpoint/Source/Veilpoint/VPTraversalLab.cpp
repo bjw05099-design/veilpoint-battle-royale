@@ -4,6 +4,7 @@
 #include "VPCharacter.h"
 #include "VPPhysicsProp.h"
 #include "VPVisualSmoke.h"
+#include "VPWeaponViewPose.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InputComponent.h"
@@ -21,10 +22,25 @@
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Misc/Paths.h"
+#include "UnrealClient.h"
 
 namespace
 {
 const FName CourseStarts[] = {TEXT("LabStairStart"), TEXT("LabRampStart"), TEXT("LabCarrierDock"), TEXT("LabCrateStation")};
+
+struct FEquipmentReviewStation
+{
+    FName Tag;
+    const TCHAR* Label;
+    float ExposureEV;
+};
+
+const FEquipmentReviewStation ReviewStations[] = {
+    {TEXT("LabEquipmentDaylight"), TEXT("Daylight"), 14.f},
+    {TEXT("LabEquipmentShade"), TEXT("Shade"), 12.f},
+    {TEXT("LabEquipmentInterior"), TEXT("Interior"), 9.f},
+};
 
 const ATargetPoint* FindCourseMarker(UWorld* World, FName Tag)
 {
@@ -50,6 +66,13 @@ void AVPTraversalLabController::SetupInputComponent()
     Super::SetupInputComponent();
     InputComponent->BindKey(EKeys::F6, IE_Pressed, this, &AVPTraversalLabController::ResetCourse);
     InputComponent->BindKey(EKeys::F, IE_Pressed, this, &AVPTraversalLabController::OnPracticePush);
+    if (IsEquipmentReview())
+    {
+        InputComponent->BindKey(EKeys::F5, IE_Pressed, this, &AVPTraversalLabController::ResetReviewStation);
+        InputComponent->BindKey(EKeys::F8, IE_Pressed, this, &AVPTraversalLabController::SelectNextReviewStation);
+        InputComponent->BindKey(EKeys::K, IE_Pressed, this, &AVPTraversalLabController::SwitchReviewModel);
+        InputComponent->BindKey(EKeys::F10, IE_Pressed, this, &AVPTraversalLabController::CaptureReviewFrame);
+    }
     const FKey Keys[] = {EKeys::F1, EKeys::F2, EKeys::F3, EKeys::F4};
     for (int32 I = 0; I < int32(UE_ARRAY_COUNT(Keys)); ++I)
     {
@@ -57,6 +80,92 @@ void AVPTraversalLabController::SetupInputComponent()
         Binding.KeyDelegate.GetDelegateForManualSet().BindWeakLambda(this, [this, Tag = CourseStarts[I]] { GoToCourse(Tag); });
         InputComponent->KeyBindings.Add(MoveTemp(Binding));
     }
+}
+
+bool AVPTraversalLabController::IsEquipmentReview() const
+{
+#if UE_BUILD_SHIPPING
+    return false;
+#else
+    static const bool bRequested = FParse::Param(FCommandLine::Get(), TEXT("VPEquipmentReview"));
+    return bRequested && IsLocalController() && GetNetMode() == NM_Standalone;
+#endif
+}
+
+void AVPTraversalLabController::SelectNextReviewStation()
+{
+    if (IsDesktopMenuOpen()) return;
+    const int32 Previous = ReviewStation;
+    ReviewStation = (ReviewStation + 1) % UE_ARRAY_COUNT(ReviewStations);
+    ResetReviewStation();
+    if (ReviewReadyAt < 0.) ReviewStation = Previous;
+}
+
+void AVPTraversalLabController::ResetReviewStation()
+{
+    auto* Pawn = Cast<AVPCharacter>(GetPawn());
+    if (!Pawn || !Pawn->BodyCamera || IsDesktopMenuOpen()) return;
+    const int32 Index = FMath::Max(ReviewStation, 0);
+    const auto& Station = ReviewStations[Index];
+    if (!GoToCourse(Station.Tag))
+    {
+        EquipmentReviewStatus = TEXT("Review station is unavailable");
+        ReviewReadyAt = -1.;
+        return;
+    }
+    ReviewStation = Index;
+    Pawn->UnCrouch();
+    Pawn->EndSight();
+    if (Pawn->bFieldLightOn) Pawn->ToggleFieldLight();
+    auto& Exposure = Pawn->BodyCamera->PostProcessSettings;
+    Exposure.bOverride_AutoExposureMinBrightness = true;
+    Exposure.bOverride_AutoExposureMaxBrightness = true;
+    Exposure.AutoExposureMinBrightness = Station.ExposureEV;
+    Exposure.AutoExposureMaxBrightness = Station.ExposureEV;
+    Pawn->BodyCamera->PostProcessBlendWeight = 1.f;
+    EquipmentReviewStatus = FString::Printf(TEXT("%s   EV %.0f"), Station.Label, Station.ExposureEV);
+    ReviewReadyAt = GetWorld()->GetTimeSeconds() + 1.;
+}
+
+void AVPTraversalLabController::SwitchReviewModel()
+{
+    auto* Pawn = Cast<AVPCharacter>(GetPawn());
+    if (!Pawn || IsDesktopMenuOpen() || !Pawn->IsAlive()) return;
+    if (Pawn->SetWeaponLoadout(VPWeaponModels::Alternate(Pawn->GetWeaponModel()), 0, 0) && ReviewStation != INDEX_NONE)
+        ResetReviewStation();
+}
+
+void AVPTraversalLabController::CaptureReviewFrame()
+{
+    const auto* Pawn = Cast<AVPCharacter>(GetPawn());
+    if (!Pawn || !Pawn->BodyCamera || IsDesktopMenuOpen() || ReviewStation == INDEX_NONE
+        || FScreenshotRequest::IsScreenshotRequested()) return;
+    const auto& Station = ReviewStations[ReviewStation];
+    const auto* Marker = FindCourseMarker(GetWorld(), Station.Tag);
+    int32 Width = 0, Height = 0;
+    GetViewportSize(Width, Height);
+    if (Width != 1280 || Height != 720)
+    {
+        EquipmentReviewStatus = TEXT("Capture requires a 1280 x 720 game viewport");
+        return;
+    }
+    if (!Marker || ReviewReadyAt < 0. || GetWorld()->GetTimeSeconds() < ReviewReadyAt || Pawn->bIsCrouched || Pawn->bFieldLightOn
+        || !Pawn->GetCharacterMovement()->IsMovingOnGround() || !Pawn->GetVelocity().IsNearlyZero(1.)
+        || FVector::DistSquared2D(Pawn->GetActorLocation(), Marker->GetActorLocation()) > 1.
+        || !GetControlRotation().Equals(Marker->GetActorRotation(), .1)
+        || !FMath::IsNearlyEqual(Pawn->BodyCamera->FieldOfView, VPWeaponView::HipFov, .1f))
+    {
+        EquipmentReviewStatus = TEXT("Press F5 and wait a second for the fixed view");
+        return;
+    }
+    if (!Pawn->HasWeaponView())
+    {
+        EquipmentReviewStatus = TEXT("Equipment model or authored materials are missing");
+        return;
+    }
+    const FString Filename = FString::Printf(TEXT("Equipment-%s-%s-EV%.0f"), Pawn->WeaponLabel(), Station.Label, Station.ExposureEV);
+    FScreenshotRequest::RequestScreenshot(FPaths::Combine(FPaths::ScreenShotDir(), Filename), false, true, false, FIntRect(), true);
+    EquipmentReviewStatus = FString::Printf(TEXT("%s   Capture requested"), Station.Label);
 }
 
 bool AVPTraversalLabController::GoToCourse(FName Tag)
@@ -140,6 +249,15 @@ void AVPTraversalLabHUD::DrawHUD()
     const float Scale = FMath::Clamp(Canvas->ClipX / 1280.f, .72f, 1.35f);
     const FLinearColor Ink(.85f, .93f, .93f);
     const FLinearColor Accent(.93f, .72f, .28f);
+    if (Desktop->IsEquipmentReview())
+    {
+        DrawRect(FLinearColor(.018f, .029f, .042f, .92f), 20.f * Scale, 20.f * Scale, 490.f * Scale, 100.f * Scale);
+        DrawText(Pawn->WeaponLabel(), Accent, 35.f * Scale, 32.f * Scale, nullptr, 1.2f * Scale);
+        DrawText(TEXT("K Switch model   F8 Change light   F5 Reset view   F10 Capture"), Ink,
+            35.f * Scale, 62.f * Scale, nullptr, Scale);
+        DrawText(Desktop->GetEquipmentReviewStatus(), Ink, 35.f * Scale, 89.f * Scale, nullptr, Scale);
+        return;
+    }
     DrawRect(FLinearColor(.018f, .029f, .042f, .92f), 20.f * Scale, 20.f * Scale, 455.f * Scale, 142.f * Scale);
     DrawText(TEXT("TRAVERSAL LAB"), Accent, 35.f * Scale, 31.f * Scale, nullptr, 1.3f * Scale);
     DrawText(TEXT("F1 Stairs   F2 Ramp   F3 Carrier   F4 Crates"), Ink,

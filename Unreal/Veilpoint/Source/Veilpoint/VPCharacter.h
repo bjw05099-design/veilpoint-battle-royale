@@ -181,6 +181,7 @@ protected:
 private:
     friend class AVPAdenStoryGameMode;
     friend class AVPGameMode;
+    friend class AVPTraversalLabController;
     bool SetWeaponLoadout(EVPWeaponModel Model, int32 Total, int32 Loaded);
     UPROPERTY(Replicated)
     EVPWeaponModel WeaponModel = EVPWeaponModel::M4A1;

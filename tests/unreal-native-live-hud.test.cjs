@@ -37,6 +37,23 @@ test('named native weapons share the owner-only model from server selection thro
  assert.match(view,/SetCollisionEnabled\(ECollisionEnabled::NoCollision\)[\s\S]*?SetOnlyOwnerSee\(true\)/);
 });
 
+test('native equipment finish assets are authored and eligible for cook at the runtime load paths',()=>{
+ const root=path.resolve(dir,'../../../..');
+ const recipe=fs.readFileSync(path.join(root,'scripts','ue5-author-equipment-finishes.py'),'utf8');
+ const author=fs.readFileSync(path.join(root,'scripts','ue5-author-ch01-map.py'),'utf8');
+ const config=fs.readFileSync(path.join(root,'Unreal','Veilpoint','Config','DefaultGame.ini'),'utf8');
+ const view=read('VPCharacterWeaponView.cpp');
+ const directory='/Game/Materials/Equipment';
+ assert.ok(recipe.includes(`DIRECTORY = "${directory}"`));
+ assert.ok(config.includes(`+DirectoriesToAlwaysCook=(Path="${directory}")`));
+ assert.match(author,/ue5-author-equipment-finishes\.py"\), run_name="__main__"/);
+ for (const finish of ['Metal','Polymer','Laminate']) {
+  const name=`M_VPEquipment${finish}`;
+  assert.ok(recipe.includes(`"${name}":`));
+  assert.ok(view.includes(`${directory}/${name}.${name}`));
+ }
+});
+
 test('shot feedback originates after authoritative ammunition admission and cover blocks player damage',()=>{
  const character=read('VPCharacter.cpp'), header=read('VPCharacter.h');
  const shot=character.slice(character.indexOf('void AVPCharacter::ServerTryTag_Implementation'),
