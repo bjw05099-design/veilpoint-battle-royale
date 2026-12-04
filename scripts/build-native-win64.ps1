@@ -7,7 +7,8 @@ param(
     [ValidateSet('Development','Shipping')][string]$Configuration='Development',
     [string]$ArchiveDirectory='',
     [switch]$PreflightOnly,
-    [switch]$AllowEngineEntrySmokeTest
+    [switch]$AllowEngineEntrySmokeTest,
+    [switch]$OpenWorld
 )
 
 Set-StrictMode -Version Latest
@@ -43,6 +44,9 @@ $mapSetting=Get-Content -LiteralPath $config |
     Where-Object { $_ -match '^\s*GameDefaultMap\s*=' } | Select-Object -First 1
 if (!$mapSetting) { Fail 'GameDefaultMap is missing; a packaged build could start blank.' }
 $map=($mapSetting -split '=',2)[1].Trim()
+if ($OpenWorld -and $map -cne '/Game/Maps/AdenIsland') {
+    Fail 'The open-world package requires GameDefaultMap=/Game/Maps/AdenIsland.'
+}
 if ($map -eq '/Engine/Maps/Entry') {
     if ($Configuration -eq 'Shipping') {
         Fail 'The stock Engine Entry map is never eligible for a Shipping build. Author and configure a real playable level.'
@@ -99,7 +103,8 @@ elseif ($map -match '^/Game/([A-Za-z0-9_/]+)$') {
 else { Fail "GameDefaultMap is not a supported authored /Game/ map: $map" }
 
 if ([string]::IsNullOrWhiteSpace($ArchiveDirectory)) {
-    $ArchiveDirectory=Join-Path $repo 'dist/native-win64'
+    $archiveName=if ($OpenWorld) { 'dist/open-world-win64' } else { 'dist/native-win64' }
+    $ArchiveDirectory=Join-Path $repo $archiveName
 }
 $archive=[IO.Path]::GetFullPath($ArchiveDirectory)
 $nativeProject=[IO.Path]::GetFullPath((Join-Path $repo 'Unreal/Veilpoint'))
@@ -107,6 +112,12 @@ if ($archive.TrimEnd('\','/') -eq $nativeProject.TrimEnd('\','/') -or
     $archive.StartsWith($nativeProject.TrimEnd('\','/') + [IO.Path]::DirectorySeparatorChar,
         [StringComparison]::OrdinalIgnoreCase)) {
     Fail 'ArchiveDirectory must be outside the source Unreal project.'
+}
+if ($OpenWorld -and (Test-Path -LiteralPath $archive)) {
+    if (!(Test-Path -LiteralPath $archive -PathType Container) -or
+        (Get-ChildItem -LiteralPath $archive -Force | Select-Object -First 1)) {
+        Fail 'The open-world package needs a fresh, empty archive directory.'
+    }
 }
 
 $cookMaps=$map
@@ -166,7 +177,11 @@ if ($executables.Count -lt 1) {
     Fail "UAT returned success but no Veilpoint.exe was found in $archive. Packaging is NOT verified."
 }
 $windowsRoot=Join-Path $archive 'Windows'
-if (Test-Path -LiteralPath (Join-Path $windowsRoot 'Veilpoint.exe') -PathType Leaf) {
+$hasWindowsLauncher=Test-Path -LiteralPath (Join-Path $windowsRoot 'Veilpoint.exe') -PathType Leaf
+if ($OpenWorld -and !$hasWindowsLauncher) {
+    Fail 'The open-world archive is missing Windows/Veilpoint.exe.'
+}
+if ($hasWindowsLauncher) {
     # Keep log discovery beside the copied package, including OneDrive desktops.
     # ASCII helpers avoid Windows PowerShell 5.1/cmd encoding ambiguity.
     @'
@@ -218,7 +233,20 @@ $report=[ordered]@{
     executableCount=$executables.Count
     files=$manifest
 }
+if ($OpenWorld) {
+    [long]$installedBytes=0
+    foreach ($file in Get-ChildItem -LiteralPath $windowsRoot -File -Recurse -Force) {
+        $installedBytes+=$file.Length
+    }
+    $report.installedBytes=$installedBytes
+    $report.installedByteLimit=100000000000L
+    $report.installedSizePassed=$installedBytes -lt $report.installedByteLimit
+    if (!$report.installedSizePassed) { $report.status='PACKAGED_SIZE_LIMIT_EXCEEDED' }
+}
 $reportFile=Join-Path $archive 'veilpoint-win64-manifest.json'
 $report | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $reportFile -Encoding UTF8
+if ($OpenWorld -and !$report.installedSizePassed) {
+    Fail "Open-world archive is $installedBytes bytes. It must be smaller than 100 GB. Manifest: $reportFile"
+}
 Write-Host "[VEILPOINT] Package files verified by SHA256. Manifest: $reportFile"
 Write-Host '[VEILPOINT] Not yet verified: executable launch, native map gameplay, multiplayer PIE and GPU FPS.'

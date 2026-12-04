@@ -1,6 +1,5 @@
-# VEILPOINT 5.8: compile native editor, author physical CH01 .umap, then
-# configure that VERIFIED map as the standalone story's startup level.
-# This is an opt-in LOCAL Windows/Unreal operation, not a GitHub CI launch.
+# Legacy CH01 regression: compile the editor and author the fixture maps.
+# Use a separate checkout. The fixture package boots CH01_Aden.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory=$true)][string]$EngineRoot,

@@ -11,12 +11,13 @@ if ($ControllerRepository -eq 'bjw05099-design/veilpoint-battle-royale') { throw
 $repo=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $toolRoot=Join-Path $repo '.tools'
 . (Join-Path $PSScriptRoot 'build-pc-helpers.ps1')
+. (Join-Path $PSScriptRoot 'build-pc-native-prerequisites.ps1')
 $EngineRoot=Resolve-BuildPcEngineRoot -EngineRoot $EngineRoot
 & gh auth status
 if ($LASTEXITCODE -ne 0) { throw 'Run gh auth login --scopes repo,workflow on THIS PC, then retry. Do not paste access tokens into chat.' }
 $login=& gh api user --jq .login
 if ($LASTEXITCODE -ne 0 -or $login -cne 'bjw05099-design') { throw 'Sign into the GitHub account that owns VEILPOINT.' }
-& (Join-Path $PSScriptRoot 'prepare-native-ch01-win64.ps1') -EngineRoot $EngineRoot -PreflightOnly
+Assert-BuildPcNativePrerequisites -EngineRoot $EngineRoot -Project (Join-Path $repo 'Unreal/Veilpoint/Veilpoint.uproject')
 $lookup=Get-BuildPcGitHubResource -Endpoint "repos/$ControllerRepository"
 if (!$lookup.Found) {
     & gh repo create $ControllerRepository --private --description 'Private, owner-operated VEILPOINT Windows build controller'
@@ -78,4 +79,4 @@ try {
 [Environment]::SetEnvironmentVariable('VEILPOINT_UE_ROOT',[IO.Path]::GetFullPath($EngineRoot),'User')
 Write-Host 'Private build worker registered. No background service was installed.'
 Write-Host 'Allow the ChatGPT GitHub connection to access the new private controller repository, then run START_BUILD_PC.cmd.'
-Write-Host 'The first queued job only checks prerequisites. Native builds require a later compile or author-package request.'
+Write-Host 'The first queued job checks prerequisites. Use compile for the Editor and open-world-package for the island once its startup map is ready.'

@@ -4,7 +4,7 @@
 
 ## Windows에서 처음 한 번
 
-연결이 끝난 PC에서 다음 빌드를 준비할 때는 [Windows 검증 대기 목록](VEILPOINT_PC_VALIDATION_QUEUE_KO.md)을 따른다.
+연결이 끝난 PC에서는 [아덴 섬 개발 기준](ADEN_ISLAND_OPEN_WORLD.md)과 아래 오픈월드 빌드 절차를 따른다.
 
 1. Git이 없다면 PowerShell에서 `winget install --id Git.Git --exact --source winget`을 실행하고 새 터미널을 연다.
 2. 기존 체크아웃이 없으면 아래 명령으로 받는다. 기존 작업 폴더가 있다면 변경 사항을 보존하면서 최신 main을 받는다.
@@ -32,7 +32,7 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\connect-
 
 5. 연결 코드가 만든 **비공개** `bjw05099-design/veilpoint-build-pc` 저장소를 ChatGPT의 GitHub 연결이 읽고 쓸 수 있도록 허용한다. 그다음 `START_BUILD_PC.cmd`를 실행하고 창을 열어 둔다. `Ctrl+C`로 작업 수신을 중지한다. 시작 프로그램이나 백그라운드 서비스는 자동으로 등록하지 않는다.
 
-첫 작업은 `preflight`다. 이것이 성공하고 비공개 저장소의 실행 결과를 확인한 후에 실제 `compile` 또는 `author-package` 작업을 요청할 수 있다. PC가 꺼져 있거나 실행기 창이 닫혀 있으면 작업은 실행되지 않는다.
+첫 작업은 `preflight`다. 성공한 후 프로젝트의 Editor 빌드에는 `compile`을, 섬 맵이 준비된 후 출시 후보 패키징에는 `open-world-package`를 사용한다. PC와 실행기가 켜져 있어야 한다.
 
 ### 연결 단계에서 오류가 났을 때
 
@@ -86,11 +86,33 @@ Linux에서는 `python scripts/install-game-tools.py --tools agent-desktop blend
 {"schema":"veilpoint-pc-build-v1","source_sha":"<main에 이미 병합된 40자리 커밋 SHA>","operation":"compile"}
 ```
 
-실제 파일에는 SHA를 대입해야 한다. 명령 문자열·외부 저장소·임의 브랜치는 입력받지 않는다. 요청은 소유자와 main으로 제한하며, 게임의 main 이력에 포함된 정확한 커밋을 확인한 뒤 별도 작업 디렉터리에서 실행한다. `compile`은 병렬 작업을 2개로 제한해 Editor 모듈을 빌드한다. 종료 코드가 0이어도 실제 DLL이 없으면 실패 처리한다. `author-package`는 기존 CH01 맵 저작·패키징 검사를 사용한다. **빌드 성공과 게임 실행·GPU 성능 검증은 서로 다른 상태**로 기록한다.
+실제 파일에는 SHA를 대입해야 한다. 명령 문자열·외부 저장소·임의 브랜치는 입력받지 않는다. 요청은 소유자와 main으로 제한하며, 게임의 main 이력에 포함된 정확한 커밋을 확인한 뒤 별도 작업 디렉터리에서 실행한다. `compile`은 병렬 작업을 2개로 제한해 Editor 모듈을 빌드한다. 종료 코드가 0이어도 실제 DLL이 없으면 실패 처리한다. ### 오픈월드 패키지
 
-개발 도구 설치만으로 Unreal 네이티브 빌드, 실제 96인 인터넷 대전, RTX 3070 성능 측정이 완료되는 것은 아니다. PC 연결 후 해당 작업을 실행한 증거를 확인해야 한다.
+`open-world-package`는 UE5.8 Win64 Shipping 후보를 생성한다. 섬의 시작
+맵은 `/Game/Maps/AdenIsland`이며 Unreal에서 저장한 맵과
+`GameDefaultMap` 설정을 모두 확인한다. 저장한 섬 맵이 준비되면 이
+빌드 요청을 사용한다. 비공개 컨트롤러의 워크플로에는
+[최신 템플릿](../tools/game-dev/private-controller/native.yml)이 필요하다.
 
-### 네이티브 패키지 조작과 화면 검사
+로컬에서 엔진과 맵을 확인하려면 다음 사전 점검을 실행한다. 패키징 때는
+`-PreflightOnly`를 뺀다. 재시도에는 새 빈 출력 폴더를
+`-ArchiveDirectory`로 지정할 수 있다.
+
+```powershell
+.\scripts\build-native-win64.ps1 -EngineRoot $ueRoot -Configuration Shipping -OpenWorld -PreflightOnly
+```
+
+기본 출력은 `dist/open-world-win64/Windows`다. 배포용 폴더의 전체
+파일 합계를 매니페스트의 `installedBytes`에 기록한다.
+100,000,000,000바이트 이상이면 패키지 검사를 실패 처리한다.
+실제 실행·탐색·미션·GPU 검증 결과는 패키지 기록과 별도로 남긴다.
+
+### 이전 CH01 패키지 회귀 검증
+
+`author-package`는 기존 CH01 호환 작업이다. 해당 버전의 회귀 검증이
+필요할 때 [CH01 검증 기록](VEILPOINT_PC_VALIDATION_QUEUE_KO.md)에 있는
+커밋과 별도 작업 디렉터리를 사용한다. 아래 실행·보존 절차는 그
+회귀 패키지에 적용된다.
 
 생성된 `Windows` 폴더 전체를 복사한 다음 `PLAY_VEILPOINT.cmd`로 실행한다. 이 실행기는 로그 경로를 같은 패키지의 `Veilpoint/Saved/Logs/Veilpoint.log`로 지정한다. `OPEN_LOGS.cmd`로 실제 폴더를 열 수 있으며, `BUILD_INFO.json`에서 소스 커밋을 확인한다. AppData 폴더가 없는 설치에서 빈 폴더를 만들 필요가 없다.
 

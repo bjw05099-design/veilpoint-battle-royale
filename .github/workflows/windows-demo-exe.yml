@@ -1,4 +1,4 @@
-name: VEILPOINT Windows offline EXE host candidate
+name: VEILPOINT legacy WebView2 regression package
 on:
   push:
     branches: ['**']

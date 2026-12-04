@@ -11,8 +11,11 @@
 | OW-05 · Base installation under 100 GB | Installed Windows release candidate totals less than 100,000,000,000 bytes |
 
 See the [open-world standard](ADEN_ISLAND_OPEN_WORLD.md) for implementation
-and scope. The dated entries below are historical validation and requirements
-records for the earlier prototypes and release plans.
+and scope. The records below preserve the verification of earlier prototypes and release
+plans, including prior priorities and dates. The OW requirements above govern
+the current release.
+
+## Historical prototype verification
 
 ## 2026-11-04 PC remappable CH01 light and objective navigation (R-01 / R-14 / R-23)
 - **Playable input improvement candidate:** The existing finite-battery CH01 headlamp and objective-marker cycling now accept independent PC key bindings through the shared offline settings. Default L/B keys coexist with the familiar F/N shortcuts until remapped; visible prompts follow the effective keys. No extra ammunition, magical sensing or simulation changes are introduced.
@@ -393,7 +396,9 @@ records for the earlier prototypes and release plans.
 - **Partial browser fix:** The shared Windows keyboard/mouse preferences controller used by BR and CH01 now listens for other-tab changes to `veilpoint.desktopControls.v1`, including storage clear. It reloads validated sensitivity, inverted-Y and unique key bindings, cancels pending rebinding and releases held fire/movement through the existing game callbacks. Team client already had its own storage listener; this does not add touch support.
 - **Evidence boundary:** Node mocked-DOM regressions check remote remap, old-key invalidation, held-input release, UI refresh, duplicate/unrelated event filtering and reset on storage clear. GitHub CI must pass at the final branch SHA; real Windows browser, pointer lock, Unreal engine and RTX 3070 QHD 165Hz/16GB performance remain unverified. Strict realism issue #15 and the 2026-11-27 demo gate remain open.
 
-Updated 2026-11-13. Latest owner allocation and release order: [Story-first release plan](STORY_FIRST_RELEASE_PLAN.md). Older dated entries below are historical evidence, not overrides of the current plan. Status labels are evidence-based: **Implemented**, **Partially implemented**, **Planned**, **Blocked / unverified**. A requirement being described in a document is *not* its implementation.
+## Historical requirements for the retired story-first plan · 2026-11-13
+
+The table records the priorities and evidence as of 2026-11-13. The [archived story-first plan](STORY_FIRST_RELEASE_PLAN.md) supplies the historical context.
 
 | ID | Owner requirement | Priority | Acceptance evidence | Evidence-based current state |
 |---|---|---|---|---|
@@ -1089,7 +1094,7 @@ BR and CH01 browser pointer-lock requests now prefer `unadjustedMovement` for pr
 - **Partial P0 implementation (PR #222):** Two rapid PC Ready/Cancel clicks now enqueue distinct sequenced consent commands without trusting a stale 150 ms lobby snapshot. The client shows the latest requested intent until the server sequence acknowledges it, including a peer-join revocation; failed requests reconcile instead of leaving phantom readiness.
 - **Offline delivery integrity:** ZIP verifier now rejects any unreferenced archive entry despite a self-consistent checksum manifest, plus oversized archives (>16 MiB) or excessive entries (>128). The existing offline BR/CH01 dependency closure and required documents remain accepted.
 - **Regression scope:** Added DOM/network-mock rapid-click, stale-poll and peer-join tests, plus ZIP injection/size/count cases. Require PR-head GitHub Actions `npm run verify` and `npm run package:demo` before merge. These are code/CI checks, **not** actual Windows browser playtesting or proof of 2026-11-27 delivery acceptance.
-- **Still unverified / mandatory final gates:** 12 playable campaign chapters and measured ~12 hours, independent narrative/realism evaluation, server-authoritative public online multiplayer/BR, UE5 native compilation and packaging, real RTX 3070 QHD 165 Hz performance with **16 GB system RAM**, assets/licences, and commercial release QA. No touch/mobile work added.
+- **Historical release targets recorded on 2026-11-02:** 12 playable campaign chapters and measured ~12 hours, independent narrative/realism evaluation, server-authoritative public online multiplayer/BR, UE5 native compilation and packaging, real RTX 3070 QHD 165 Hz performance with **16 GB system RAM**, assets/licences, and commercial release QA. No touch/mobile work added.
 
 ## 2026-11-02 PC-only team crouch movement (R-08 / R-12 / R-13 / R-23 / R-25)
 - **Partial implementation candidate:** The loopback 2D team prototype now accepts a validated, sequenced, server-owned held crouch input from the shared remappable Windows keyboard. Movement speed is reduced by the same crouch/walk ratio as the offline BR/CH01 controller, without creating ammunition, health or stealth powers. The authoritative 60Hz lease expires stale posture; focus loss, tab reset, rematch and round termination clear it. Both client views receive posture only for already visible actors.

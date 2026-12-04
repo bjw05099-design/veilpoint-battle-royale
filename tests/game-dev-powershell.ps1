@@ -74,7 +74,7 @@ try {
     $engine=Join-Path $temporary 'engine'
     foreach ($directory in @('scripts','Unreal/Veilpoint/Config')) { New-Item -ItemType Directory -Force (Join-Path $fixture $directory) | Out-Null }
     foreach ($directory in @('Engine/Build/BatchFiles','Engine/Binaries/Win64')) { New-Item -ItemType Directory -Force (Join-Path $engine $directory) | Out-Null }
-    foreach ($name in @('run-native-pc-job.ps1','prepare-native-ch01-win64.ps1','build-pc-native-prerequisites.ps1','build-pc-native-file-hash.ps1','ue5-author-ch01-map.py','ch01-original-public-court.json')) {
+    foreach ($name in @('run-native-pc-job.ps1','build-native-win64.ps1','build-pc-native-prerequisites.ps1','build-pc-native-file-hash.ps1')) {
         Copy-Item -LiteralPath (Join-Path $repo "scripts/$name") -Destination (Join-Path $fixture "scripts/$name")
     }
     # The fake engine must use its own SDK fixture, not the hosted machine's SDK.
@@ -96,6 +96,8 @@ function Get-BuildPcNetFxSdkInstallations {
     if (!$rejected) { throw 'A mismatched engine version was not rejected.' }
     [IO.File]::WriteAllText((Join-Path $engine 'Engine/Build/Build.version'),'{"MajorVersion":5,"MinorVersion":8}')
     [IO.File]::WriteAllText((Join-Path $engine 'Engine/Build/BatchFiles/Build.bat'),"@echo off`r`nexit /b 0`r`n")
+    $uat=Join-Path $engine 'Engine/Build/BatchFiles/RunUAT.bat'
+    [IO.File]::WriteAllText($uat,"@echo off`r`nexit /b 99`r`n")
     [IO.File]::WriteAllText((Join-Path $engine 'Engine/Binaries/Win64/UnrealEditor-Cmd.exe'),'NOT AN ENGINE; never executed')
     & git -C $fixture init --quiet
     if ($LASTEXITCODE -ne 0) { throw 'Fixture git init failed.' }
@@ -111,6 +113,24 @@ function Get-BuildPcNetFxSdkInstallations {
     }
     if (!$rejected -or (Test-Path -LiteralPath (Join-Path $fixture 'dist/native-build-logs/editor-compile.log'))) { throw 'A missing SDK must fail before invoking even the fake compiler.' }
     [pscustomobject]@{Version='4.8';InstallationFolder=$sdk} | ConvertTo-Json | Set-Content -LiteralPath $sdkFixture -Encoding UTF8
+    $job=Join-Path $fixture 'scripts/run-native-pc-job.ps1'
+    $config=Join-Path $fixture 'Unreal/Veilpoint/Config/DefaultEngine.ini'
+    foreach ($map in @('/Engine/Maps/Entry','/Game/Maps/CH01_Aden')) {
+        [IO.File]::WriteAllText($config,"GameDefaultMap=$map`n")
+        $rejected=$false
+        try { & $job -EngineRoot $engine -Operation open-world-package }
+        catch { $rejected=$_.Exception.Message -like '*requires GameDefaultMap=/Game/Maps/AdenIsland*' }
+        if (!$rejected) { throw "The open-world job accepted $map." }
+    }
+    [IO.File]::WriteAllText($config,"GameDefaultMap=/Game/Maps/AdenIsland`n")
+    $rejected=$false
+    try { & $job -EngineRoot $engine -Operation open-world-package }
+    catch { $rejected=$_.Exception.Message -like '*Configured game map is missing*' }
+    if (!$rejected) { throw 'The open-world job accepted a startup map without a saved level.' }
+    New-Item -ItemType Directory -Force (Join-Path $fixture 'Unreal/Veilpoint/Content/Maps') | Out-Null
+    [IO.File]::WriteAllText((Join-Path $fixture 'Unreal/Veilpoint/Content/Maps/AdenIsland.umap'),'fixture only')
+    & (Join-Path $fixture 'scripts/build-native-win64.ps1') -EngineRoot $engine -Configuration Shipping -OpenWorld -PreflightOnly
+    & $job -EngineRoot $engine -Operation preflight
     $rejected=$false
     try { & (Join-Path $fixture 'scripts/run-native-pc-job.ps1') -EngineRoot $engine -Operation compile }
     catch {

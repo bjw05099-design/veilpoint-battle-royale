@@ -96,7 +96,10 @@
   Check its real platform capabilities before any desktop operation.
 - Native PC jobs use the separate private build controller and a full commit SHA
   already merged to the game main branch. Never register a personal PC runner in
-  this public repository or run unreviewed pull-request code on it.
+  this public repository or run unreviewed pull-request code on it. Use
+  `open-world-package` for the AdenIsland release candidate when the startup
+  level is ready. Use the existing `author-package` for CH01 regression only.
+  See the [Windows build guide](docs/GAME_DEV_TOOLCHAIN.md#오픈월드-패키지).
 - Keep Unreal 5.8 compatibility. Preserve separate evidence for tool installation,
   asset export, native compilation, packaged files, actual game launch and GPU
   measurements. Record island area, installed bytes, visual quality and
