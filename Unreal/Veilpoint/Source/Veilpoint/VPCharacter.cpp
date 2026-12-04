@@ -411,8 +411,26 @@ void AVPCharacter::UpdateSprintFixedStep(float FixedSeconds)
     if (bSprintExhausted != bPreviouslyExhausted) ForceNetUpdate();
 }
 
-void AVPCharacter::BeginCrouch() { if (IsAlive() && !IsDesktopInputBlocked()) Crouch(); }
-void AVPCharacter::EndCrouch() { if (IsAlive()) UnCrouch(); }
+bool AVPCharacter::UsesToggleCrouch() const
+{
+    const auto* Desktop = Cast<AVPPlayerController>(Controller);
+    return Desktop && Desktop->IsToggleCrouchEnabled();
+}
+
+void AVPCharacter::BeginCrouch()
+{
+    if (!IsAlive() || IsDesktopInputBlocked()) return;
+    auto* Movement = GetCharacterMovement();
+    if (UsesToggleCrouch() && Movement->bWantsToCrouch) UnCrouch();
+    // Crouch() only accepts a standing character. Reassert the intent if a ceiling blocked standing.
+    else if (Movement->IsCrouching()) Movement->bWantsToCrouch = true;
+    else Crouch();
+}
+
+void AVPCharacter::EndCrouch()
+{
+    if (IsAlive() && !UsesToggleCrouch()) UnCrouch();
+}
 void AVPCharacter::Jump()
 {
     if (IsAlive() && !IsDesktopInputBlocked() && !GetCharacterMovement()->IsCrouching()) Super::Jump();

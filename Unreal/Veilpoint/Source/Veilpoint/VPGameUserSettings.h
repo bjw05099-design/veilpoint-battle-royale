@@ -59,6 +59,9 @@ public:
     UPROPERTY(Config)
     bool bFieldAudioEnabled = true;
 
+    UPROPERTY(Config)
+    bool bToggleCrouch = false;
+
 private:
     void CommitGraphicsChanges(bool bPersist);
 };

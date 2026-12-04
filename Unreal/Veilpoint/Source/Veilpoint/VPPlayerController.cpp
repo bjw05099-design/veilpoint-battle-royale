@@ -1078,7 +1078,7 @@ void AVPPlayerController::MenuActivate()
     }
     if (MenuRow == 0) CloseDesktopMenu();
     else if (MenuRow == 5) SaveMissionProgress();
-    else if (MenuRow == 6) UKismetSystemLibrary::QuitGame(this, this, EQuitPreference::Quit, false);
+    else if (MenuRow == QuitMenuRow) UKismetSystemLibrary::QuitGame(this, this, EQuitPreference::Quit, false);
     else ChangeMenuValue(1);
 }
 
@@ -1130,6 +1130,12 @@ void AVPPlayerController::ChangeMenuValue(int32 Direction)
     case 4:
         Settings->SetCustomVSync(!Settings->IsVSyncEnabled());
         break;
+    case CrouchModeMenuRow:
+        Settings->bToggleCrouch = !Settings->bToggleCrouch;
+        // Clear the old input intent. CharacterMovement retries standing when it has clearance.
+        if (auto* Pawn = Cast<AVPCharacter>(GetPawn())) Pawn->UnCrouch();
+        Settings->SaveSettings();
+        break;
     default: break;
     }
 }
@@ -1139,7 +1145,7 @@ FString AVPPlayerController::GetMenuLabel(int32 Row) const
     const UVPGameUserSettings* Settings = UVPGameUserSettings::GetVeilpointSettings();
     if (Row == 0) return TEXT("Resume");
     if (Row == 5) return CanSaveMissionProgress()?TEXT("Save mission progress"):TEXT("Save mission progress (offline CH01 only)");
-    if (Row == 6) return TEXT("Quit game");
+    if (Row == QuitMenuRow) return TEXT("Quit game");
     if (!Settings) return TEXT("Settings unavailable");
     switch (Row)
     {
@@ -1152,8 +1158,15 @@ FString AVPPlayerController::GetMenuLabel(int32 Row) const
     case 2: return FString::Printf(TEXT("Render scale: %.0f%%"), ResolutionPercent(Settings));
     case 3: return FString::Printf(TEXT("Frame limit: %.0f FPS"), Settings->GetFrameRateLimit());
     case 4: return Settings->IsVSyncEnabled() ? TEXT("V-Sync: On") : TEXT("V-Sync: Off");
+    case CrouchModeMenuRow: return Settings->bToggleCrouch ? TEXT("Crouch: Tap C to toggle") : TEXT("Crouch: Hold C");
     default: return FString();
     }
+}
+
+bool AVPPlayerController::IsToggleCrouchEnabled() const
+{
+    const auto* Settings = IsLocalController() ? UVPGameUserSettings::GetVeilpointSettings() : nullptr;
+    return Settings && Settings->bToggleCrouch;
 }
 
 void AVPPlayerController::PlaceLocalFieldMark()
