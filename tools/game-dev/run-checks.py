@@ -5,6 +5,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -12,6 +13,17 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def run(arguments):
     subprocess.run([str(a) for a in arguments], cwd=ROOT, check=True)
+
+
+def verify_equipment_laminate(blender):
+    output = ROOT/'dist/game-assets/akm-laminate'
+    output.mkdir(parents=True, exist_ok=True)
+    generated = Path(tempfile.mkdtemp(prefix='review-', dir=output))/'export'
+    common = [blender, '--background', '--factory-startup', '--threads', '2', '--python-exit-code', '1']
+    run([*common, '--python', 'scripts/blender-author-akm-visual-furniture.py', '--', generated])
+    run([*common, '--python', 'tools/game-dev/verify-equipment-laminate.py', '--',
+         'Unreal/Veilpoint/ContentSource/EquipmentLaminate', generated])
+    run(['node', 'tools/game-dev/verify-equipment-laminate.mjs', generated])
 
 
 def main():
@@ -40,6 +52,7 @@ def main():
          '--python-exit-code', '1', '--python', 'scripts/blender-export-ch01-radio.py', '--',
          'Unreal/Veilpoint/ContentSource/LastBroadcast/radio-desk.blend', 'dist/game-assets/ch01-radio-native'])
     run(['node', 'tools/game-dev/process-harbor.mjs'])
+    verify_equipment_laminate(paths['blender'])
     run([python, 'tools/game-dev/smoke-python-tools.py'])
     run(['node', 'tools/game-dev/smoke-tracy.cjs'])
     if shutil.which('ffmpeg') and shutil.which('ffprobe'):

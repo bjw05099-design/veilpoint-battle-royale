@@ -10,7 +10,6 @@ import bmesh
 import bpy
 from mathutils import Vector
 
-
 UNREAL_MESH = "SM_VPAKMLaminate"
 UNREAL_BASE_COLOR = "T_VPAKMLaminateBaseColor"
 UNREAL_ROUGHNESS = "T_VPAKMLaminateRoughness"

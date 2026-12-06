@@ -6,7 +6,6 @@ from pathlib import Path
 
 import unreal
 
-
 DIRECTORY = "/Game/Equipment/FirstPerson"
 MESH = "SM_VPAKMLaminate"
 BASE_COLOR = "T_VPAKMLaminateBaseColor"
@@ -108,7 +107,7 @@ def author_akm_laminate():
             raise RuntimeError(f"Equipment import did not return the expected asset: {path}")
         asset = assets.load_asset(path)
         if not isinstance(asset, asset_type):
-            raise RuntimeError(f"Equipment import returned the wrong asset type: {path}")
+            raise TypeError(f"Equipment import returned the wrong asset type: {path}")
         imported.append(asset)
 
     mesh, color, roughness, normal = imported

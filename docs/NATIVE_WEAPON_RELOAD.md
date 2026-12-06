@@ -127,6 +127,12 @@ F12 review and the Aden diagnostics require the authored mesh and material maps
 for AKM. Compare scale, seams and material response at the three review stations
 before finalizing the geometry.
 
+The game development tools workflow repeats the Blender export on Linux and
+Windows, reopens the tracked and regenerated sources, and validates the GLB.
+Its `dist/game-assets/akm-laminate` artifact includes the fixed preview, round-trip
+receipt and Khronos report. The Unreal gameplay and Windows packaging checks
+run through the private native build controller after review and merge.
+
 ## Shared first-person motion
 
 Starting and stopping adds a small amount of inertia to the visible
