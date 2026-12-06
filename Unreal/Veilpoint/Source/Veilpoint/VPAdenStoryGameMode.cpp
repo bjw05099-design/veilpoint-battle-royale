@@ -13,6 +13,7 @@
 #include "VPCharacter.h"
 #include "VPHUD.h"
 #include "VPLastBroadcastEscort.h"
+#include "VPPhysicsSmoke.h"
 #include "VPPlayerController.h"
 #include "VPVisualSmoke.h"
 #include "Camera/CameraComponent.h"
@@ -66,6 +67,60 @@ const TCHAR* SignalWarning()
 {
     return TEXT("현지: 불이 약해집니다. 이 대위님, 꺼지면 살마 씨 쪽으로 가십시오.");
 }
+
+#if !UE_BUILD_SHIPPING
+bool VerifyRoadBraking(UWorld& World, const AVPAdenSourceWorld& Source, const FVPAdenRoadSurfaceCheck& Road,
+    FJsonObject& Report)
+{
+    if (Road.Across.IsZero()) return false;
+    const FVector Samples[] = {Road.Centre.ImpactPoint, Road.Shoulder.ImpactPoint, Road.Beyond.ImpactPoint};
+    FHitResult Contacts[UE_ARRAY_COUNT(Samples)];
+    const FCollisionQueryParams Query(SCENE_QUERY_STAT(VPAdenBrakeContact), true);
+    const FVector Up(0., 0., 40.);
+    for (int32 I = 0; I < UE_ARRAY_COUNT(Samples); ++I)
+    {
+        // Use the world collision channel to get a blocking floor result.
+        if (!World.LineTraceSingleByChannel(Contacts[I], Samples[I] + Up, Samples[I] - Up, ECC_Visibility, Query)
+            || !Source.IsPlayableGround(Contacts[I])) return false;
+    }
+    FActorSpawnParameters Spawn;
+    Spawn.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    auto* Probe = World.SpawnActor<AVPCharacter>(AVPCharacter::StaticClass(),
+        Road.Centre.ImpactPoint + FVector(0., 0., 120.), FRotator::ZeroRotator, Spawn);
+    if (!Probe) return false;
+
+    auto* Movement = Probe->GetCharacterMovement();
+    Movement->SetMovementMode(MOVE_Walking);
+    const float BaseFriction = Movement->GroundFriction;
+    const float BaseBraking = Movement->BrakingDecelerationWalking;
+    const auto Measure = [&](const FHitResult& Contact, int32 Rate)
+    {
+        Movement->CurrentFloor.SetFromSweep(Contact, 0.f, Movement->IsWalkable(Contact));
+        Probe->Tick(0.f);
+        return VPMeasureBrakingDistance(*Movement, Rate);
+    };
+    bool bOrdered = true;
+    for (const int32 Rate : {30, 60, 120})
+    {
+        const double Asphalt = Measure(Contacts[0], Rate);
+        const double Shoulder = Measure(Contacts[1], Rate);
+        const double Natural = Measure(Contacts[2], Rate);
+        bOrdered &= Asphalt > 5. && Asphalt < Shoulder && Shoulder < Natural;
+        if (Rate == 60)
+        {
+            Report.SetNumberField(TEXT("asphaltBrakeCmAt60Hz"), Asphalt);
+            Report.SetNumberField(TEXT("shoulderBrakeCmAt60Hz"), Shoulder);
+            Report.SetNumberField(TEXT("naturalBrakeCmAt60Hz"), Natural);
+        }
+    }
+    Movement->SetMovementMode(MOVE_Falling);
+    Probe->Tick(0.f);
+    const bool bRestored = FMath::IsNearlyEqual(Movement->GroundFriction, BaseFriction)
+        && FMath::IsNearlyEqual(Movement->BrakingDecelerationWalking, BaseBraking);
+    Probe->Destroy();
+    return bOrdered && bRestored;
+}
+#endif
 }
 
 AVPAdenStoryGameMode::AVPAdenStoryGameMode()
@@ -1104,15 +1159,34 @@ void AVPAdenStoryGameMode::RunDiagnostic()
         Report->SetNumberField(TEXT("regionalPlayableBorderVertices"), Backdrop.PlayableBorderVertices);
         Report->SetNumberField(TEXT("regionalGridFitErrorCm"), Backdrop.GridFitErrorCm);
         const auto Terrain = Source->VerifyTerrainSectors();
+        const auto Road = Source->VerifyRoadSurface();
         bool bStepClips = true;
+        bool bAsphaltStepClips = true;
         for (int32 I = 0; I < 3; ++I)
         {
             const auto* Soil = Source->GetStepSound(I);
             const auto* Stone = Source->GetStepSound(I, true);
+            const auto* Asphalt = Source->GetAsphaltStepSound(I);
             bStepClips &= Soil && Stone && Soil != Stone
                 && Stone->GetName() == FString::Printf(TEXT("SW_AdenStoneFoot%d"), I + 1);
+            bAsphaltStepClips &= Asphalt && Asphalt != Soil && Asphalt != Stone
+                && Asphalt->GetName() == FString::Printf(TEXT("SW_AdenAsphaltFoot%d"), I + 1);
         }
         Report->SetBoolField(TEXT("adenStoneStepClipsStaged"), bStepClips);
+        Report->SetBoolField(TEXT("adenAsphaltStepClipsStaged"), bAsphaltStepClips);
+        Report->SetBoolField(TEXT("roadCoverageTexturesVerified"), Road.bPackedTextures);
+        Report->SetBoolField(TEXT("roadCoverageNaturalGroundVerified"), Road.bNaturalGroundOutside);
+        Report->SetNumberField(TEXT("roadCoverageMips"), Road.CoverageMips);
+        Report->SetNumberField(TEXT("roadMaterialSectors"), Road.MaterialSectors);
+        Report->SetNumberField(TEXT("roadSurfaceSegments"), Road.Segments);
+        Report->SetNumberField(TEXT("roadGroundedCentres"), Road.GroundedCentres);
+        Report->SetNumberField(TEXT("roadShoulderGroups"), Road.ShoulderGroups);
+        const bool bRoadBraking = VerifyRoadBraking(*GetWorld(), *Source, Road, *Report);
+        Report->SetBoolField(TEXT("roadBrakingVerified"), bRoadBraking);
+        bPassed = bPassed && Road.Segments >= 183 && Road.GroundedCentres == Road.Segments
+            && Road.ShoulderGroups == 3 && Road.bPackedTextures && Road.CoverageMips > 1
+            && Road.MaterialSectors > 0 && Road.MaterialSectors < 49
+            && Road.bNaturalGroundOutside && bAsphaltStepClips && bRoadBraking && RoadTriangles == 0;
         Report->SetNumberField(TEXT("adenMinStoneStepWeight"), Terrain.MinStoneStepWeight);
         Report->SetNumberField(TEXT("adenMaxStoneStepWeight"), Terrain.MaxStoneStepWeight);
         Report->SetNumberField(TEXT("terrainRenderSectors"), Terrain.Sectors);
@@ -1129,6 +1203,9 @@ void AVPAdenStoryGameMode::RunDiagnostic()
         Report->SetBoolField(TEXT("terrainDetailAssetsStaged"), Source->GroundNormal && Source->GroundRoughness
             && Source->GroundColorVariation && Source->RockNormal && Source->RockRoughness && Source->RockColorVariation);
         Report->SetBoolField(TEXT("terrainMaterialSplitVerified"), Source->VerifyTerrainMaterials());
+        const bool bFootprintFinish = Source->VerifyFootprintFinish();
+        Report->SetBoolField(TEXT("footprintFinishVerified"), bFootprintFinish);
+        bPassed = bPassed && bFootprintFinish;
         Report->SetBoolField(TEXT("propFinishesVerified"), Source->VerifyPropFinishes());
         Report->SetNumberField(TEXT("terrainMaxCollisionErrorCm"), Terrain.MaxCollisionError);
         Report->SetNumberField(TEXT("roadOverlayTriangles"), RoadTriangles);
@@ -1149,7 +1226,7 @@ void AVPAdenStoryGameMode::RunDiagnostic()
         Report->SetNumberField(TEXT("blockerLargestSector"), Blockers.LargestSector);
         Report->SetNumberField(TEXT("blockerSeams"), Blockers.Seams);
         Report->SetNumberField(TEXT("blockerSeamsPassed"), Blockers.SeamsPassed);
-        if (bPassed && Backdrop.Triangles > 0 && RoadTriangles > 0 && FootprintTriangles > 0)
+        if (bPassed && Backdrop.Triangles > 0 && FootprintTriangles > 0)
         {
             const FTransform Original = DiagnosticCapture->GetRelativeTransform();
             DiagnosticCapture->bCaptureEveryFrame = false;
@@ -1162,6 +1239,10 @@ void AVPAdenStoryGameMode::RunDiagnostic()
                 FRotator(-61., Street.Rotation().Yaw, 0.));
             DiagnosticCapture->CaptureScene();
             bPassed = ReadFrame(TEXT("aden-ground-detail")) && bPassed;
+            DiagnosticCapture->SetWorldLocationAndRotation(Road.Shoulder.ImpactPoint - Road.Across * 132. + FVector(0., 0., 180.),
+                FRotator(-54., Road.Across.Rotation().Yaw, 0.));
+            DiagnosticCapture->CaptureScene();
+            bPassed = ReadFrame(TEXT("aden-road-shoulder")) && bPassed;
             const auto& ActiveLeg = Source->CampaignLeg(Progress);
             const FVector StationFront = (ActiveLeg.Last() - ActiveLeg[ActiveLeg.Num() - 2]).GetSafeNormal2D();
             const FVector StationFace = AtlasState->Objective + FVector(0., 0., -9.);

@@ -6,7 +6,22 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "PhysicalMaterials/PhysicalMaterial.h"
+
+double VPMeasureBrakingDistance(UCharacterMovementComponent& Movement, int32 TickRate)
+{
+    const float Delta = 1.f / TickRate;
+    Movement.Velocity = FVector(350., 0., 0.);
+    double Distance = 0.;
+    for (int32 Step = 0; Step < TickRate && !Movement.Velocity.IsNearlyZero(); ++Step)
+    {
+        const double Before = Movement.Velocity.Size2D();
+        Movement.CalcVelocity(Delta, Movement.GroundFriction, false, Movement.GetMaxBrakingDeceleration());
+        Distance += (Before + Movement.Velocity.Size2D()) * (.5 * Delta);
+    }
+    return Distance;
+}
 
 namespace
 {

@@ -368,13 +368,20 @@ void AVPPlayerController::TickAdenAudio()
         || !Floor.IsWalkableFloor() || !Source->IsPlayableGround(Floor.HitResult)) return;
     USoundBase* Soil = Source->GetStepSound(AdenStepIndex);
     USoundBase* Stone = Source->GetStepSound(AdenStepIndex, true);
+    USoundBase* Asphalt = Source->GetAsphaltStepSound(AdenStepIndex);
     AdenStepIndex = (AdenStepIndex + 1) % 3;
     const float StoneWeight = Stone ? float(Source->GetStoneStepWeight(Floor.HitResult)) : 0.f;
+    const float AsphaltWeight = Asphalt ? float(Source->GetAsphaltContactWeight(Floor.HitResult)) : 0.f;
+    const float NaturalWeight = 1.f - AsphaltWeight;
     const float Volume = Movement->IsCrouching() ? .11f : .23f;
-    if (Soil && StoneWeight < .96f)
-        UGameplayStatics::PlaySoundAtLocation(this, Soil, Floor.HitResult.ImpactPoint, Volume * (1.f - StoneWeight));
-    if (Stone && StoneWeight > .04f)
-        UGameplayStatics::PlaySoundAtLocation(this, Stone, Floor.HitResult.ImpactPoint, Volume * StoneWeight);
+    const auto PlaySurface = [&](USoundBase* Sound, float Weight)
+    {
+        if (Sound && Weight > .04f)
+            UGameplayStatics::PlaySoundAtLocation(this, Sound, Floor.HitResult.ImpactPoint, Volume * Weight);
+    };
+    PlaySurface(Soil, NaturalWeight * (1.f - StoneWeight));
+    PlaySurface(Stone, NaturalWeight * StoneWeight);
+    PlaySurface(Asphalt, AsphaltWeight);
 }
 
 void AVPPlayerController::TickStoryFeedback()

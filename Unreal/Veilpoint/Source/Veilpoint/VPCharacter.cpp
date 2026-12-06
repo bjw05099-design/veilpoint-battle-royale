@@ -318,50 +318,45 @@ void AVPCharacter::Tick(float DeltaSeconds)
     if (!IsAlive()) return;
     auto* Movement = GetCharacterMovement();
     const auto& Floor = Movement->CurrentFloor;
-    const float Coverage = Movement->IsMovingOnGround() && Floor.IsWalkableFloor()
+    const bool bSupported = Movement->IsMovingOnGround() && Floor.IsWalkableFloor();
+    const float Coverage = bSupported
         ? AVPWorldBootstrap::GetWetApronCoverage(Floor.HitResult, GetCapsuleComponent()->GetScaledCapsuleRadius()) : 0.f;
-    if (Coverage != WetApronCoverage)
+    float Grip = FMath::Lerp(1.f, VPFooting::WetGripScale, Coverage);
+    float NextGrade = AdenGradeScale;
+    if (HasAuthority() || IsLocallyControlled())
     {
-        if (WetApronCoverage == 0.f)
+        NextGrade = 1.f;
+        const auto* Aden = bSupported ? GetWorld()->GetGameState<AVPAdenStoryState>() : nullptr;
+        const auto* Source = Aden ? Aden->Source.Get() : nullptr;
+        if (Source && Source->IsPlayableGround(Floor.HitResult))
+        {
+            const FVector Velocity = Movement->Velocity;
+            const FVector Intent = Movement->GetCurrentAcceleration().GetSafeNormal2D();
+            const FVector Direction = (Velocity + Intent * VPFooting::GradeIntentWeight(Velocity.Size2D())).GetSafeNormal2D();
+            const FVector Normal = Floor.HitResult.ImpactNormal;
+            const float Target = VPFooting::AdenGradeScale(true, Normal.X, Normal.Y, Normal.Z, Direction.X, Direction.Y);
+            NextGrade = FMath::FInterpConstantTo(AdenGradeScale, Target, FMath::Clamp(DeltaSeconds, 0.f, .1f), 1.6f);
+            Grip *= Source->GetGroundGrip(Floor.HitResult);
+        }
+    }
+    if (Grip != GroundGrip)
+    {
+        if (GroundGrip == 1.f)
         {
             DryGroundFriction = Movement->GroundFriction;
             DryBrakingFriction = Movement->BrakingFriction;
             DryBrakingDeceleration = Movement->BrakingDecelerationWalking;
         }
-        const float Grip = FMath::Lerp(1.f, VPFooting::WetGripScale, Coverage);
         Movement->GroundFriction = DryGroundFriction * Grip;
         Movement->BrakingFriction = DryBrakingFriction * Grip;
         Movement->BrakingDecelerationWalking = DryBrakingDeceleration * Grip;
-        WetApronCoverage = Coverage;
-        ApplySprintSpeed();
+        GroundGrip = Grip;
     }
-    if (HasAuthority() || IsLocallyControlled())
+    if (Coverage != WetApronCoverage || NextGrade != AdenGradeScale)
     {
-        float NextScale = 1.f;
-        if (Movement->IsMovingOnGround() && Floor.IsWalkableFloor())
-        {
-            if (const auto* Aden = GetWorld()->GetGameState<AVPAdenStoryState>())
-            {
-                const auto* Source = Aden->Source.Get();
-                if (Source && Source->IsPlayableGround(Floor.HitResult))
-                {
-                    const FVector Velocity = Movement->Velocity;
-                    const FVector Intent = Movement->GetCurrentAcceleration().GetSafeNormal2D();
-                    const FVector Direction = (Velocity + Intent * VPFooting::GradeIntentWeight(Velocity.Size2D()))
-                        .GetSafeNormal2D();
-                    const FVector Normal = Floor.HitResult.ImpactNormal;
-                    const float TargetScale = VPFooting::AdenGradeScale(true,
-                        Normal.X, Normal.Y, Normal.Z, Direction.X, Direction.Y);
-                    NextScale = FMath::FInterpConstantTo(AdenGradeScale, TargetScale,
-                        FMath::Clamp(DeltaSeconds, 0.f, .1f), 1.6f);
-                }
-            }
-        }
-        if (NextScale != AdenGradeScale)
-        {
-            AdenGradeScale = NextScale;
-            ApplySprintSpeed();
-        }
+        WetApronCoverage = Coverage;
+        AdenGradeScale = NextGrade;
+        ApplySprintSpeed();
     }
     if (!HasAuthority() || !IsAlive()) return;
     constexpr float FixedStep = 1.f / 60.f;

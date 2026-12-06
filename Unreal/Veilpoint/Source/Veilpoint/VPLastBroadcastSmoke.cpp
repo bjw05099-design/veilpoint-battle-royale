@@ -5,6 +5,7 @@
 #include "VPCharacter.h"
 #include "VPPlayerController.h"
 #include "VPFootingRules.h"
+#include "VPPhysicsSmoke.h"
 #include "VPWorldBootstrap.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "CollisionShape.h"
@@ -89,29 +90,16 @@ bool VerifyApronContact(UWorld* World, bool& bBrakingVerified, double& WetDistan
         Movement->CurrentFloor.SetFromSweep(Floor, 0.f, Movement->IsWalkable(Floor));
         Probe->Tick(0.f);
     };
-    const auto BrakeFromSameSpeed = [&]()
-    {
-        constexpr float Dt = 1.f / 120.f;
-        Movement->Velocity = FVector(350., 0., 0.);
-        double Distance = 0.;
-        for (int32 Step = 0; Step < 120 && !Movement->Velocity.IsNearlyZero(); ++Step)
-        {
-            const double Before = Movement->Velocity.Size2D();
-            Movement->CalcVelocity(Dt, Movement->GroundFriction, false, Movement->GetMaxBrakingDeceleration());
-            Distance += (Before + Movement->Velocity.Size2D()) * (.5 * Dt);
-        }
-        return Distance;
-    };
     Apply(Wet);
     const bool bWetGrip = Matches(VPFooting::WetGripScale)
         && FMath::IsNearlyEqual(Movement->GetMaxBrakingDeceleration(), DryDeceleration * VPFooting::WetGripScale);
-    WetDistance = BrakeFromSameSpeed();
+    WetDistance = VPMeasureBrakingDistance(*Movement, 120);
     Apply(Edge);
     const bool bEdgeGrip = Matches(FMath::Lerp(1.f, VPFooting::WetGripScale, .5f))
         && FMath::IsNearlyEqual(Movement->MaxWalkSpeed, DrySpeed * FMath::Lerp(1.f, VPFooting::WetSpeedScale, .5f), .01f);
     Apply(Dry);
     const bool bDryGrip = Matches(1.f);
-    DryDistance = BrakeFromSameSpeed();
+    DryDistance = VPMeasureBrakingDistance(*Movement, 120);
     Apply(Wet);
     const bool bWetAgain = Matches(VPFooting::WetGripScale);
     Movement->SetMovementMode(MOVE_Falling);
