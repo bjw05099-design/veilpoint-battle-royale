@@ -1,0 +1,31 @@
+{
+  "schema": "veilpoint-equipment-unreal-source-v1",
+  "boundsCm": [
+    [
+      -32.0,
+      -2.6,
+      -5.2
+    ],
+    [
+      22.3,
+      2.6,
+      6.4
+    ]
+  ],
+  "triangles": 396,
+  "baseColorSize": [
+    512,
+    128
+  ],
+  "files": {
+    "SM_VPAKMLaminate.fbx": {
+      "bytes": 29708,
+      "sha256": "f1f7fe9939a5f0980da23a0508d66aaa1162792423ca9b856583c8ed84f78507"
+    },
+    "T_VPAKMLaminateBaseColor.png": {
+      "bytes": 40914,
+      "sha256": "8c7eb926a9d5f39377da1a83c27455a8ded89f5cca17ea8f1520473d0d19bdc4"
+    }
+  },
+  "blender": "5.2.4 LTS"
+}

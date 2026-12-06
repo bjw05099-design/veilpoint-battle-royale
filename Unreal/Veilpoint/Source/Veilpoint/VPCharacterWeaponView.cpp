@@ -11,6 +11,7 @@
 #include "Camera/CameraComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Materials/MaterialInterface.h"
@@ -24,6 +25,9 @@ const FVector MagazineRest(-3., 0., -5.);
 constexpr TCHAR MetalFinish[] = TEXT("/Game/Materials/Equipment/M_VPEquipmentMetal.M_VPEquipmentMetal");
 constexpr TCHAR PolymerFinish[] = TEXT("/Game/Materials/Equipment/M_VPEquipmentPolymer.M_VPEquipmentPolymer");
 constexpr TCHAR LaminateFinish[] = TEXT("/Game/Materials/Equipment/M_VPEquipmentLaminate.M_VPEquipmentLaminate");
+constexpr TCHAR LaminateMesh[] = TEXT("/Game/Equipment/FirstPerson/SM_VPAKMLaminate.SM_VPAKMLaminate");
+constexpr TCHAR TexturedLaminateFinish[] = TEXT("/Game/Equipment/FirstPerson/M_VPAKMLaminate.M_VPAKMLaminate");
+constexpr TCHAR LaminateBaseColor[] = TEXT("/Game/Equipment/FirstPerson/T_VPAKMLaminateBaseColor.T_VPAKMLaminateBaseColor");
 }
 
 void AVPCharacter::BuildWeaponView()
@@ -61,15 +65,13 @@ void AVPCharacter::CreateWeaponPresentation(FVPFirstPersonWeapon& View, EVPWeapo
         ? LoadObject<UMaterialInterface>(nullptr, PolymerFinish, nullptr, LOAD_NoWarn) : nullptr;
     auto* Laminate = Model == EVPWeaponModel::AKM
         ? LoadObject<UMaterialInterface>(nullptr, LaminateFinish, nullptr, LOAD_NoWarn) : nullptr;
-    const auto Part = [&](const FVector& Position, const FVector& Size, UMaterialInterface* Finish,
-        const FRotator& Rotation = FRotator::ZeroRotator, bool bRound = false, USceneComponent* Parent = nullptr)
+    const auto AddMesh = [&](UStaticMesh* Shape, USceneComponent* Parent, const FTransform& Transform, UMaterialInterface* Finish)
     {
         auto* Mesh = NewObject<UStaticMeshComponent>(this);
         AddInstanceComponent(Mesh);
         Mesh->SetupAttachment(Parent ? Parent : View.Root.Get());
-        Mesh->SetStaticMesh(bRound ? WeaponViewCylinder.Get() : WeaponViewBox.Get());
-        Mesh->SetRelativeLocationAndRotation(Position, Rotation);
-        Mesh->SetRelativeScale3D(Size / 100.);
+        Mesh->SetStaticMesh(Shape);
+        Mesh->SetRelativeTransform(Transform);
         Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Mesh->SetGenerateOverlapEvents(false);
         Mesh->SetOnlyOwnerSee(true);
@@ -78,6 +80,12 @@ void AVPCharacter::CreateWeaponPresentation(FVPFirstPersonWeapon& View, EVPWeapo
         Mesh->RegisterComponent();
         return Mesh;
     };
+    const auto Part = [&](const FVector& Position, const FVector& Size, UMaterialInterface* Finish,
+        const FRotator& Rotation = FRotator::ZeroRotator, bool bRound = false, USceneComponent* Parent = nullptr)
+    {
+        return AddMesh(bRound ? WeaponViewCylinder.Get() : WeaponViewBox.Get(), Parent,
+            FTransform(Rotation, Position, Size / 100.), Finish);
+    };
 
     // Render-space blockouts are authored independently from the models' gameplay parameters.
     if (Model == EVPWeaponModel::AKM)
@@ -85,10 +93,17 @@ void AVPCharacter::CreateWeaponPresentation(FVPFirstPersonWeapon& View, EVPWeapo
         View.Receiver = Part({1., 0., .1}, {24., 5.6, 6.5}, Metal);
         // The cylinder runs along local Z, which becomes X after the pitch.
         Part({.5, 0., 3.1}, {2.9, 5.1, 22.}, Metal, {90., 0., 0.}, true);
-        View.Stock = Part({-22., 0., -1.5}, {22., 4.4, 6.5}, Laminate, {-7., 0., 0.});
+        auto* Furniture = LoadObject<UStaticMesh>(nullptr, LaminateMesh, nullptr, LOAD_NoWarn);
+        if (Furniture && GetPathNameSafe(Furniture->GetMaterial(0)) == TexturedLaminateFinish)
+            View.Stock = AddMesh(Furniture, View.Root.Get(), FTransform::Identity, nullptr);
+        else
+        {
+            // Keep editor maps playable before asset authoring. Visual proof requires the imported mesh.
+            View.Stock = Part({-22., 0., -1.5}, {22., 4.4, 6.5}, Laminate, {-7., 0., 0.});
+            Part({17.2, 0., 1.1}, {14., 5.4, 4.9}, Laminate);
+            Part({18., 0., 4.}, {12., 4., 2.4}, Laminate);
+        }
         Part({-32., 0., -2.3}, {1.1, 4.7, 7.1}, Metal);
-        Part({17.2, 0., 1.1}, {14., 5.4, 4.9}, Laminate);
-        Part({18., 0., 4.}, {12., 4., 2.4}, Laminate);
         Part({32., 0., 1.6}, {2.4, 2.4, 19.}, Metal, {90., 0., 0.}, true);
         Part({35., 0., 3.}, {2.3, 3.2, 3.8}, Metal);
         Part({35., -1.3, 5.}, {2.3, .8, 2.7}, Metal);
@@ -126,15 +141,25 @@ bool AVPCharacter::HasWeaponView() const
 {
     const auto& Active = WeaponModel == EVPWeaponModel::AKM ? AKMView : M4A1View;
     const auto& Inactive = WeaponModel == EVPWeaponModel::AKM ? M4A1View : AKMView;
-    return FirstPersonRenderAnchor && FirstPersonRenderAnchor->GetAttachParent() == BodyCamera.Get()
+    const bool bValid = FirstPersonRenderAnchor && FirstPersonRenderAnchor->GetAttachParent() == BodyCamera.Get()
         && WeaponViewRoot && WeaponViewRoot->GetAttachParent() == FirstPersonRenderAnchor.Get()
         && Active.Root && Active.Root->IsVisible() && (!Inactive.Root || !Inactive.Root->IsVisible())
         && Active.Receiver && Active.Receiver->GetStaticMesh()
         && Active.Magazine && Active.Magazine->GetAttachParent() == Active.Root.Get()
         && Active.Stock && Active.Stock->GetStaticMesh() && Active.Action && Active.Action->GetStaticMesh()
         && GetPathNameSafe(Active.Receiver->GetMaterial(0)) == MetalFinish
-        && GetPathNameSafe(Active.Stock->GetMaterial(0)) == (WeaponModel == EVPWeaponModel::AKM ? LaminateFinish : PolymerFinish)
-        && Active.Receiver->GetCollisionEnabled() == ECollisionEnabled::NoCollision;
+        && Active.Receiver->GetCollisionEnabled() == ECollisionEnabled::NoCollision
+        && Active.Stock->GetCollisionEnabled() == ECollisionEnabled::NoCollision;
+    if (!bValid) return false;
+    const auto* Finish = Active.Stock->GetMaterial(0);
+    if (WeaponModel != EVPWeaponModel::AKM) return GetPathNameSafe(Finish) == PolymerFinish;
+
+    UTexture* BaseColor = nullptr;
+    return GetPathNameSafe(Active.Stock->GetStaticMesh()) == LaminateMesh
+        && Active.Stock->GetRelativeTransform().Equals(FTransform::Identity)
+        && Finish && Finish->GetPathName() == TexturedLaminateFinish
+        && Finish->GetTextureParameterValue(FMaterialParameterInfo(TEXT("LaminateBaseColor")), BaseColor)
+        && GetPathNameSafe(BaseColor) == LaminateBaseColor;
 }
 
 void AVPCharacter::Landed(const FHitResult& Hit)

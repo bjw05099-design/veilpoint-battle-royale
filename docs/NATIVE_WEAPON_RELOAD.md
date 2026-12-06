@@ -45,13 +45,14 @@ The sight view becomes available as the pose settles. Reopening the same view
 after a menu keeps the previous model available immediately.
 
 The prototype render pieces use authored opaque metal, laminate and polymer
-finishes. `scripts/ue5-author-equipment-finishes.py` writes the Unreal materials
-to `/Game/Materials/Equipment`. The CH01 regression authoring entry point runs
-this script automatically. For a separately authored world, run the same script
-once in the project's Unreal Python editor before cooking. The packaging
-configuration includes the equipment directory because the view loads those
-assets on demand. The Aden loadout diagnostic checks the cooked receiver and
-stock material for each model.
+finishes. The CH01 regression authoring entry point runs both equipment
+scripts automatically. For a separately authored world, run
+`scripts/ue5-author-equipment-finishes.py` and
+`scripts/ue5-author-equipment-meshes.py` in the Unreal Python editor before
+cooking. The packaging configuration includes `/Game/Materials/Equipment`
+and `/Game/Equipment/FirstPerson` because the first-person view loads those
+assets on demand. The Aden loadout diagnostic checks the cooked finishes and
+the AKM's imported mesh and base color.
 
 ## First-person visual review
 
@@ -98,11 +99,21 @@ $blender = (Get-Content .tools/paths.json -Raw | ConvertFrom-Json).blender
   --python scripts/blender-author-akm-visual-furniture.py -- dist/akm-laminate
 ```
 
-Use a fresh output directory. It contains the editable `.blend`, textured
-`.glb`, preview PNG and source-asset hashes. Blender 5.2.4 exported three
-meshes with 396 triangles and one embedded base-color texture. The next
-review is an Unreal import followed by on-screen scale, material and hand
-contact checks at the three review stations.
+Use a fresh output directory. The editable `.blend` and textured `.glb`
+retain three separate pieces. The FBX joins the pieces into one static mesh
+with 396 triangles, one material slot and a shared origin at the existing
+first-person model pivot. The FBX and 512 × 128 base-color texture ship as
+authoring inputs under `Unreal/Veilpoint/ContentSource/EquipmentLaminate`
+with the editable Blender file and source receipt.
+
+The Unreal author verifies both file hashes before importing. It checks
+the mesh's full bounds, triangles, UVs, material slot and absence of simple
+collision before saving the mesh and its textured material. The first-person
+AKM view replaces the three blockout pieces with that mesh at identity relative
+to the pivot. Blockouts remain available for early editor sessions. F12 review
+and the Aden diagnostics require the authored mesh and texture for AKM so a
+fallback cannot pass visual acceptance. Compare scale, seams and material
+response at the three review stations before finalizing the geometry.
 
 ## Shared first-person motion
 

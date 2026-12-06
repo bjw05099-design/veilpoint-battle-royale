@@ -3,6 +3,7 @@
 // This does NOT assert real UE5 or Win64 rendering/compilation success.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
+const {createHash}=require('node:crypto');
 const fs=require('node:fs');
 const path=require('node:path');
 const dir=path.resolve(__dirname,'..','Unreal','Veilpoint','Source','Veilpoint');
@@ -52,6 +53,30 @@ test('native equipment finish assets are authored and eligible for cook at the r
   assert.ok(recipe.includes(`"${name}":`));
   assert.ok(view.includes(`${directory}/${name}.${name}`));
  }
+});
+
+test('AKM presentation consumes the cooked laminate exported by the Blender artwork',()=>{
+ const root=path.resolve(dir,'../../../..');
+ const source=path.join(root,'Unreal','Veilpoint','ContentSource','EquipmentLaminate');
+ const manifest=JSON.parse(fs.readFileSync(path.join(source,'unreal-source.json'),'utf8'));
+ const author=fs.readFileSync(path.join(root,'scripts','ue5-author-ch01-map.py'),'utf8');
+ const recipe=fs.readFileSync(path.join(root,'scripts','ue5-author-equipment-meshes.py'),'utf8');
+ const config=fs.readFileSync(path.join(root,'Unreal','Veilpoint','Config','DefaultGame.ini'),'utf8');
+ const view=read('VPCharacterWeaponView.cpp');
+ const directory='/Game/Equipment/FirstPerson';
+ assert.equal(manifest.schema,'veilpoint-equipment-unreal-source-v1');
+ assert.match(author,/ue5-author-equipment-meshes\.py"\), run_name="__main__"/);
+ assert.ok(recipe.includes(`DIRECTORY = "${directory}"`));
+ assert.ok(config.includes(`+DirectoriesToAlwaysCook=(Path="${directory}")`));
+ for (const file of ['SM_VPAKMLaminate.fbx','T_VPAKMLaminateBaseColor.png']) {
+  const name=path.parse(file).name;
+  const data=fs.readFileSync(path.join(source,file));
+  assert.deepEqual(manifest.files[file],{bytes:data.length,sha256:createHash('sha256').update(data).digest('hex')});
+  assert.ok(recipe.includes(`"${name}"`));
+  assert.ok(view.includes(`${directory}/${name}.${name}`));
+ }
+ assert.match(view,/View\.Stock = AddMesh\(Furniture, View\.Root\.Get\(\), FTransform::Identity, nullptr\)/);
+ assert.match(view,/GetTextureParameterValue\(FMaterialParameterInfo\(TEXT\("LaminateBaseColor"\)\), BaseColor\)/);
 });
 
 test('shot feedback originates after authoritative ammunition admission and cover blocks player damage',()=>{

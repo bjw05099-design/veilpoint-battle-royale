@@ -11,8 +11,17 @@ import bpy
 from mathutils import Vector
 
 
+UNREAL_MESH = "SM_VPAKMLaminate"
+UNREAL_TEXTURE = "T_VPAKMLaminateBaseColor"
+BASE_COLOR_SIZE = (512, 128)
+
+
+def file_receipt(path):
+    return {"bytes": path.stat().st_size, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+
+
 def laminate(output):
-    width, height = 512, 128
+    width, height = BASE_COLOR_SIZE
     image = bpy.data.images.new("VEILPOINT Original Laminate", width=width, height=height, alpha=False)
     pixels = []
     for row in range(height):
@@ -31,10 +40,11 @@ def laminate(output):
                 tone = .80 + .11 * layers + .04 * math.sin(math.tau * (v * 29. + cross * 9.))
             pixels.extend((.265 * tone, .129 * tone, .061 * tone, 1.))
     image.pixels.foreach_set(pixels)
-    image.filepath_raw = str(output / "laminate-base-color.png")
+    image.filepath_raw = str(output / f"{UNREAL_TEXTURE}.png")
     image.file_format = "PNG"
     image.save()
     image.pack()
+    image.filepath = "//" + Path(image.filepath).name
 
     material = bpy.data.materials.new("VP Laminate Prototype")
     if material.node_tree is None:
@@ -143,10 +153,37 @@ def preview_scene():
     return scene
 
 
+def export_unreal_mesh(output, parts):
+    # Keep the three independently editable pieces in the saved .blend. The
+    # runtime pieces share a material and move with the same presentation pivot.
+    bpy.context.view_layer.objects.active = parts[0]
+    bpy.ops.object.join()
+    mesh = bpy.context.object
+    mesh.name = UNREAL_MESH
+    mesh.data.name = UNREAL_MESH
+    mesh.data.calc_loop_triangles()
+    coordinates = [mesh.matrix_world @ vertex.co for vertex in mesh.data.vertices]
+    bounds = [[round(edge(vertex[axis] for vertex in coordinates) * 100, 4) for axis in range(3)]
+              for edge in (min, max)]
+    fbx = output / f"{UNREAL_MESH}.fbx"
+    bpy.ops.export_scene.fbx(filepath=str(fbx), use_selection=True, object_types={"MESH"},
+                             axis_forward="-Y", axis_up="Z", apply_unit_scale=True,
+                             mesh_smooth_type="FACE", use_triangles=True, bake_anim=False, add_leaf_bones=False)
+    return {
+        "schema": "veilpoint-equipment-unreal-source-v1",
+        "boundsCm": bounds,
+        "triangles": len(mesh.data.loop_triangles),
+        "baseColorSize": BASE_COLOR_SIZE,
+        "files": {path.name: file_receipt(path) for path in (fbx, output / f"{UNREAL_TEXTURE}.png")},
+    }
+
+
 def main():
     output = Path(sys.argv[sys.argv.index("--") + 1]).resolve()
     output.mkdir(parents=True, exist_ok=False)
     bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.context.scene.unit_settings.system = "METRIC"
+    bpy.context.scene.unit_settings.scale_length = 1.
     material = laminate(output)
     # These curves live in the prototype's render space and are intentionally
     # solid exterior pieces for camera tests. They contain no mating features.
@@ -169,19 +206,22 @@ def main():
     for part in parts:
         part.select_set(True)
     bpy.context.view_layer.objects.active = parts[0]
+    part_names = [part.name for part in parts]
     blend = output / "akm-laminate-visual.blend"
     glb = output / "akm-laminate-visual.glb"
     preview = output / "akm-laminate-preview.png"
-    scene.render.filepath = str(preview)
+    scene.render.filepath = "//" + preview.name
     bpy.ops.wm.save_as_mainfile(filepath=str(blend), compress=True)
     bpy.ops.export_scene.gltf(filepath=str(glb), export_format="GLB", use_selection=True)
     bpy.ops.render.render(write_still=True)
+    manifest = export_unreal_mesh(output, parts)
+    manifest["blender"] = bpy.app.version_string
+    (output / "unreal-source.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     receipt = {
         "schema": "veilpoint-equipment-visual-draft-v1",
         "blender": bpy.app.version_string,
-        "parts": [part.name for part in parts],
-        "files": {file.name: {"bytes": file.stat().st_size, "sha256": hashlib.sha256(file.read_bytes()).hexdigest()}
-                  for file in (blend, glb, preview)},
+        "parts": part_names,
+        "files": {file.name: file_receipt(file) for file in (blend, glb, preview)},
     }
     (output / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
 
