@@ -64,19 +64,24 @@ test('AKM presentation consumes the cooked laminate exported by the Blender artw
  const config=fs.readFileSync(path.join(root,'Unreal','Veilpoint','Config','DefaultGame.ini'),'utf8');
  const view=read('VPCharacterWeaponView.cpp');
  const directory='/Game/Equipment/FirstPerson';
- assert.equal(manifest.schema,'veilpoint-equipment-unreal-source-v1');
+ assert.equal(manifest.schema,'veilpoint-equipment-unreal-source-v2');
  assert.match(author,/ue5-author-equipment-meshes\.py"\), run_name="__main__"/);
  assert.ok(recipe.includes(`DIRECTORY = "${directory}"`));
  assert.ok(config.includes(`+DirectoriesToAlwaysCook=(Path="${directory}")`));
- for (const file of ['SM_VPAKMLaminate.fbx','T_VPAKMLaminateBaseColor.png']) {
+ for (const file of ['SM_VPAKMLaminate.fbx','T_VPAKMLaminateBaseColor.png','T_VPAKMLaminateRoughness.png']) {
   const name=path.parse(file).name;
   const data=fs.readFileSync(path.join(source,file));
   assert.deepEqual(manifest.files[file],{bytes:data.length,sha256:createHash('sha256').update(data).digest('hex')});
   assert.ok(recipe.includes(`"${name}"`));
   assert.ok(view.includes(`${directory}/${name}.${name}`));
+  if (path.extname(file)==='.png') {
+   assert.deepEqual([data.readUInt32BE(16),data.readUInt32BE(20)],manifest.textureSize);
+  }
  }
  assert.match(view,/View\.Stock = AddMesh\(Furniture, View\.Root\.Get\(\), FTransform::Identity, nullptr\)/);
  assert.match(view,/GetTextureParameterValue\(FMaterialParameterInfo\(TEXT\("LaminateBaseColor"\)\), BaseColor\)/);
+ assert.match(view,/GetTextureParameterValue\(FMaterialParameterInfo\(TEXT\("LaminateRoughness"\)\), Roughness\)/);
+ assert.match(recipe,/configure_texture\(roughness, manifest\["textureSize"\], srgb=False,\s+compression=unreal\.TextureCompressionSettings\.TC_GRAYSCALE\)/);
 });
 
 test('shot feedback originates after authoritative ammunition admission and cover blocks player damage',()=>{

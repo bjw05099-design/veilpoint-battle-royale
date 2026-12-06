@@ -12,18 +12,33 @@ from mathutils import Vector
 
 
 UNREAL_MESH = "SM_VPAKMLaminate"
-UNREAL_TEXTURE = "T_VPAKMLaminateBaseColor"
-BASE_COLOR_SIZE = (512, 128)
+UNREAL_BASE_COLOR = "T_VPAKMLaminateBaseColor"
+UNREAL_ROUGHNESS = "T_VPAKMLaminateRoughness"
+TEXTURE_SIZE = (512, 128)
 
 
 def file_receipt(path):
     return {"bytes": path.stat().st_size, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
 
 
+def save_laminate_image(output, name, pixels, *, linear=False):
+    width, height = TEXTURE_SIZE
+    image = bpy.data.images.new(name, width=width, height=height, alpha=False)
+    if linear:
+        image.colorspace_settings.name = "Non-Color"
+    image.pixels.foreach_set(pixels)
+    image.filepath_raw = str(output / f"{name}.png")
+    image.file_format = "PNG"
+    image.save()
+    image.pack()
+    image.filepath = "//" + Path(image.filepath).name
+    return image
+
+
 def laminate(output):
-    width, height = BASE_COLOR_SIZE
-    image = bpy.data.images.new("VEILPOINT Original Laminate", width=width, height=height, alpha=False)
-    pixels = []
+    width, height = TEXTURE_SIZE
+    color_pixels = []
+    roughness_pixels = []
     for row in range(height):
         v = row / (height - 1)
         for col in range(width):
@@ -34,29 +49,38 @@ def laminate(output):
                 grain = math.sin(math.tau * ((v + bend) * 37. + .25 * math.sin(math.tau * u)))
                 pores = math.sin(math.tau * (u * 25. + v * 53.)) * math.sin(math.tau * (u * 13. - v * 82.))
                 tone = .91 + .14 * layers + .057 * grain + .016 * pores
+                # A full turn in V gives the same roughness on either side of the wrap seam.
+                sheen_bend = .026 * math.sin(math.tau * (u * .85 + v))
+                sheen = math.cos(math.tau * (v + sheen_bend) * 7.)
+                grain_sheen = math.sin(math.tau * ((v + sheen_bend) * 37. + .25 * math.sin(math.tau * u)))
+                roughness = .55 - .078 * sheen - .036 * grain_sheen + .02 * pores
             else:
                 cross = (u - .88) / .12
                 layers = math.cos(math.tau * (v * 6. + .22 * (cross - .52) ** 2))
-                tone = .80 + .11 * layers + .04 * math.sin(math.tau * (v * 29. + cross * 9.))
-            pixels.extend((.265 * tone, .129 * tone, .061 * tone, 1.))
-    image.pixels.foreach_set(pixels)
-    image.filepath_raw = str(output / f"{UNREAL_TEXTURE}.png")
-    image.file_format = "PNG"
-    image.save()
-    image.pack()
-    image.filepath = "//" + Path(image.filepath).name
+                grain = math.sin(math.tau * (v * 29. + cross * 9.))
+                tone = .80 + .11 * layers + .04 * grain
+                roughness = .63 - .057 * layers + .026 * grain
+            color_pixels.extend((.265 * tone, .129 * tone, .061 * tone, 1.))
+            roughness_pixels.extend((roughness, roughness, roughness, 1.))
 
     material = bpy.data.materials.new("VP Laminate Prototype")
     if material.node_tree is None:
         material.use_nodes = True
     shader = next(node for node in material.node_tree.nodes if node.type == "BSDF_PRINCIPLED")
-    shader.inputs["Roughness"].default_value = .58
     shader.inputs["Metallic"].default_value = 0.
-    texture = material.node_tree.nodes.new("ShaderNodeTexImage")
-    texture.image = image
-    texture.extension = "EXTEND"
-    texture.location = (-320, 80)
-    material.node_tree.links.new(texture.outputs["Color"], shader.inputs["Base Color"])
+    color = material.node_tree.nodes.new("ShaderNodeTexImage")
+    color.image = save_laminate_image(output, UNREAL_BASE_COLOR, color_pixels)
+    color.extension = "EXTEND"
+    color.location = (-460, 80)
+    roughness = material.node_tree.nodes.new("ShaderNodeTexImage")
+    roughness.image = save_laminate_image(output, UNREAL_ROUGHNESS, roughness_pixels, linear=True)
+    roughness.extension = "EXTEND"
+    roughness.location = (-460, -220)
+    channels = material.node_tree.nodes.new("ShaderNodeSeparateColor")
+    channels.location = (-180, -220)
+    material.node_tree.links.new(color.outputs["Color"], shader.inputs["Base Color"])
+    material.node_tree.links.new(roughness.outputs["Color"], channels.inputs["Color"])
+    material.node_tree.links.new(channels.outputs["Green"], shader.inputs["Roughness"])
     return material
 
 
@@ -170,11 +194,12 @@ def export_unreal_mesh(output, parts):
                              axis_forward="-Y", axis_up="Z", apply_unit_scale=True,
                              mesh_smooth_type="FACE", use_triangles=True, bake_anim=False, add_leaf_bones=False)
     return {
-        "schema": "veilpoint-equipment-unreal-source-v1",
+        "schema": "veilpoint-equipment-unreal-source-v2",
         "boundsCm": bounds,
         "triangles": len(mesh.data.loop_triangles),
-        "baseColorSize": BASE_COLOR_SIZE,
-        "files": {path.name: file_receipt(path) for path in (fbx, output / f"{UNREAL_TEXTURE}.png")},
+        "textureSize": TEXTURE_SIZE,
+        "files": {path.name: file_receipt(path) for path in (
+            fbx, output / f"{UNREAL_BASE_COLOR}.png", output / f"{UNREAL_ROUGHNESS}.png")},
     }
 
 

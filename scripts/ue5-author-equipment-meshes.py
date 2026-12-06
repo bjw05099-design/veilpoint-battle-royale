@@ -9,7 +9,8 @@ import unreal
 
 DIRECTORY = "/Game/Equipment/FirstPerson"
 MESH = "SM_VPAKMLaminate"
-TEXTURE = "T_VPAKMLaminateBaseColor"
+BASE_COLOR = "T_VPAKMLaminateBaseColor"
+ROUGHNESS = "T_VPAKMLaminateRoughness"
 MATERIAL = "M_VPAKMLaminate"
 
 
@@ -64,40 +65,53 @@ def verify_mesh(mesh, manifest):
         raise RuntimeError("Laminate requires its original triangles, UVs, one finish and zero collision hulls")
 
 
+def configure_texture(texture, expected_size, *, srgb, compression):
+    if [texture.blueprint_get_size_x(), texture.blueprint_get_size_y()] != expected_size:
+        raise RuntimeError(f"Laminate texture resolution changed during import: {texture.get_path_name()}")
+    texture.set_editor_property("compression_settings", compression)
+    texture.set_editor_property("srgb", srgb)
+    texture.set_editor_property("address_x", unreal.TextureAddress.TA_CLAMP)
+    texture.set_editor_property("address_y", unreal.TextureAddress.TA_CLAMP)
+
+
 def author_akm_laminate():
     source = Path(__file__).resolve().parents[1] / "Unreal" / "Veilpoint" / "ContentSource" / "EquipmentLaminate"
     manifest = json.loads((source / "unreal-source.json").read_text(encoding="utf-8"))
-    fbx, png = source / f"{MESH}.fbx", source / f"{TEXTURE}.png"
-    if manifest.get("schema") != "veilpoint-equipment-unreal-source-v1":
+    fbx, color_png, roughness_png = (source / f"{MESH}.fbx", source / f"{BASE_COLOR}.png", source / f"{ROUGHNESS}.png")
+    if manifest.get("schema") != "veilpoint-equipment-unreal-source-v2":
         raise RuntimeError("Unknown equipment source receipt")
-    for path in (fbx, png):
+    for path in (fbx, color_png, roughness_png):
         data = path.read_bytes()
         if manifest["files"][path.name] != {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}:
             raise RuntimeError(f"Equipment source differs from its Blender export receipt: {path.name}")
 
     assets = unreal.EditorAssetLibrary
     tools = unreal.AssetToolsHelpers.get_asset_tools()
-    for name, asset_type in ((MESH, unreal.StaticMesh), (TEXTURE, unreal.Texture2D), (MATERIAL, unreal.Material)):
+    types = ((MESH, unreal.StaticMesh), (BASE_COLOR, unreal.Texture2D), (ROUGHNESS, unreal.Texture2D))
+    for name, asset_type in (*types, (MATERIAL, unreal.Material)):
         target = f"{DIRECTORY}/{name}"
         if assets.does_asset_exist(target) and not isinstance(assets.load_asset(target), asset_type):
             raise RuntimeError(f"Equipment asset path is occupied by another asset type: {target}")
 
-    mesh_task = import_task(fbx, unreal.FbxFactory(), mesh_import_options())
-    texture_task = import_task(png, unreal.TextureFactory())
-    tools.import_asset_tasks([mesh_task, texture_task])
-    mesh_path = f"{DIRECTORY}/{MESH}.{MESH}"
-    texture_path = f"{DIRECTORY}/{TEXTURE}.{TEXTURE}"
-    if list(mesh_task.imported_object_paths) != [mesh_path] or list(texture_task.imported_object_paths) != [texture_path]:
-        raise RuntimeError("Equipment import did not produce exactly the expected mesh and texture")
-    mesh, texture = assets.load_asset(mesh_path), assets.load_asset(texture_path)
-    if not isinstance(mesh, unreal.StaticMesh) or not isinstance(texture, unreal.Texture2D):
-        raise RuntimeError("Equipment import returned the wrong asset types")
+    tasks = [import_task(fbx, unreal.FbxFactory(), mesh_import_options()),
+             import_task(color_png, unreal.TextureFactory()),
+             import_task(roughness_png, unreal.TextureFactory())]
+    tools.import_asset_tasks(tasks)
+    imported = []
+    for task, (name, asset_type) in zip(tasks, types, strict=True):
+        path = f"{DIRECTORY}/{name}.{name}"
+        if list(task.imported_object_paths) != [path]:
+            raise RuntimeError(f"Equipment import did not return the expected asset: {path}")
+        asset = assets.load_asset(path)
+        if not isinstance(asset, asset_type):
+            raise RuntimeError(f"Equipment import returned the wrong asset type: {path}")
+        imported.append(asset)
+
+    mesh, color, roughness = imported
     verify_mesh(mesh, manifest)
-    if [texture.blueprint_get_size_x(), texture.blueprint_get_size_y()] != manifest["baseColorSize"]:
-        raise RuntimeError("Laminate texture resolution changed during import")
-    texture.set_editor_property("srgb", True)
-    texture.set_editor_property("address_x", unreal.TextureAddress.TA_CLAMP)
-    texture.set_editor_property("address_y", unreal.TextureAddress.TA_CLAMP)
+    configure_texture(color, manifest["textureSize"], srgb=True, compression=unreal.TextureCompressionSettings.TC_DEFAULT)
+    configure_texture(roughness, manifest["textureSize"], srgb=False,
+                      compression=unreal.TextureCompressionSettings.TC_GRAYSCALE)
 
     target = f"{DIRECTORY}/{MATERIAL}"
     material = (assets.load_asset(target) if assets.does_asset_exist(target)
@@ -106,21 +120,24 @@ def author_akm_laminate():
         raise RuntimeError(f"Could not author equipment finish: {target}")
     graph = unreal.MaterialEditingLibrary
     graph.delete_all_material_expressions(material)
-    base = graph.create_material_expression(material, unreal.MaterialExpressionTextureSampleParameter2D, -350, 0)
-    base.set_editor_property("parameter_name", "LaminateBaseColor")
-    base.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
-    base.set_editor_property("texture", texture)
-    roughness = graph.create_material_expression(material, unreal.MaterialExpressionConstant, -350, 195)
-    roughness.set_editor_property("r", .58)
-    if (not graph.connect_material_property(base, "RGB", unreal.MaterialProperty.MP_BASE_COLOR)
-            or not graph.connect_material_property(roughness, "", unreal.MaterialProperty.MP_ROUGHNESS)):
-        raise RuntimeError(f"Could not wire laminate base color and roughness: {target}")
+    inputs = (
+        (color, "LaminateBaseColor", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR, "RGB", unreal.MaterialProperty.MP_BASE_COLOR),
+        (roughness, "LaminateRoughness", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_GRAYSCALE, "R",
+         unreal.MaterialProperty.MP_ROUGHNESS),
+    )
+    for index, (texture, parameter, sampler, channel, prop) in enumerate(inputs):
+        node = graph.create_material_expression(material, unreal.MaterialExpressionTextureSampleParameter2D, -350, 240 * index)
+        node.set_editor_property("parameter_name", parameter)
+        node.set_editor_property("sampler_type", sampler)
+        node.set_editor_property("texture", texture)
+        if not graph.connect_material_property(node, channel, prop):
+            raise RuntimeError(f"Could not wire {parameter}: {target}")
     graph.recompile_material(material)
     mesh.set_material(0, material)
-    for asset in (texture, material, mesh):
+    for asset in (color, roughness, material, mesh):
         if not assets.save_loaded_asset(asset):
             raise RuntimeError(f"Could not save equipment asset: {asset.get_path_name()}")
-    unreal.log(f"[VEILPOINT] Saved {mesh_path} with {manifest['triangles']} triangles and original laminate texture")
+    unreal.log(f"[VEILPOINT] Saved {mesh.get_path_name()} with {manifest['triangles']} triangles, base color and roughness")
 
 
 if __name__ == "__main__":

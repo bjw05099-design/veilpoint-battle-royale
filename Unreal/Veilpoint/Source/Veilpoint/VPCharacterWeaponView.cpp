@@ -28,6 +28,7 @@ constexpr TCHAR LaminateFinish[] = TEXT("/Game/Materials/Equipment/M_VPEquipment
 constexpr TCHAR LaminateMesh[] = TEXT("/Game/Equipment/FirstPerson/SM_VPAKMLaminate.SM_VPAKMLaminate");
 constexpr TCHAR TexturedLaminateFinish[] = TEXT("/Game/Equipment/FirstPerson/M_VPAKMLaminate.M_VPAKMLaminate");
 constexpr TCHAR LaminateBaseColor[] = TEXT("/Game/Equipment/FirstPerson/T_VPAKMLaminateBaseColor.T_VPAKMLaminateBaseColor");
+constexpr TCHAR LaminateRoughness[] = TEXT("/Game/Equipment/FirstPerson/T_VPAKMLaminateRoughness.T_VPAKMLaminateRoughness");
 }
 
 void AVPCharacter::BuildWeaponView()
@@ -155,11 +156,14 @@ bool AVPCharacter::HasWeaponView() const
     if (WeaponModel != EVPWeaponModel::AKM) return GetPathNameSafe(Finish) == PolymerFinish;
 
     UTexture* BaseColor = nullptr;
+    UTexture* Roughness = nullptr;
     return GetPathNameSafe(Active.Stock->GetStaticMesh()) == LaminateMesh
         && Active.Stock->GetRelativeTransform().Equals(FTransform::Identity)
         && Finish && Finish->GetPathName() == TexturedLaminateFinish
         && Finish->GetTextureParameterValue(FMaterialParameterInfo(TEXT("LaminateBaseColor")), BaseColor)
-        && GetPathNameSafe(BaseColor) == LaminateBaseColor;
+        && GetPathNameSafe(BaseColor) == LaminateBaseColor
+        && Finish->GetTextureParameterValue(FMaterialParameterInfo(TEXT("LaminateRoughness")), Roughness)
+        && GetPathNameSafe(Roughness) == LaminateRoughness;
 }
 
 void AVPCharacter::Landed(const FHitResult& Hit)
