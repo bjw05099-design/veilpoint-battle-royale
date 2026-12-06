@@ -10,19 +10,26 @@
 #include "Components/InputComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Components/StaticMeshComponent.h"
+#include "Dom/JsonObject.h"
 #include "Engine/Canvas.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/TargetPoint.h"
 #include "Engine/Texture2D.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "ImageCore.h"
+#include "ImageUtils.h"
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
+#include "Misc/EngineVersion.h"
+#include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "Scalability.h"
+#include "Serialization/JsonSerializer.h"
 #include "UnrealClient.h"
 
 namespace
@@ -59,6 +66,26 @@ const FEquipmentReviewStation ReviewStations[] = {
     {TEXT("LabEquipmentShade"), TEXT("Shade"), 12.f},
     {TEXT("LabEquipmentInterior"), TEXT("Interior"), 9.f},
 };
+constexpr int32 ReviewWidth = 1280;
+constexpr int32 ReviewHeight = 720;
+
+FString ReadEquipmentReviewBuildSha()
+{
+    FString Contents;
+    TSharedPtr<FJsonObject> Build;
+    FString Schema, Sha;
+    const FString ReceiptPath = FPaths::Combine(FPaths::ProjectDir(), TEXT(".."), TEXT("BUILD_INFO.json"));
+    if (FPaths::FileExists(ReceiptPath) && FFileHelper::LoadFileToString(Contents, *ReceiptPath)
+        && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Contents), Build) && Build.IsValid()
+        && Build->TryGetStringField(TEXT("schema"), Schema) && Schema == TEXT("veilpoint-packaged-build-v1")
+        && Build->TryGetStringField(TEXT("sourceSha"), Sha) && Sha.Len() == 40)
+    {
+        for (const TCHAR Character : Sha)
+            if (!FChar::IsHexDigit(Character)) return {};
+        return Sha.ToLower();
+    }
+    return {};
+}
 }
 
 void AVPTraversalLabController::SetupInputComponent()
@@ -139,12 +166,12 @@ void AVPTraversalLabController::CaptureReviewFrame()
 {
     const auto* Pawn = Cast<AVPCharacter>(GetPawn());
     if (!Pawn || !Pawn->BodyCamera || IsDesktopMenuOpen() || ReviewStation == INDEX_NONE
-        || FScreenshotRequest::IsScreenshotRequested()) return;
+        || PendingReviewCapture.IsSet() || FScreenshotRequest::IsScreenshotRequested()) return;
     const auto& Station = ReviewStations[ReviewStation];
     const auto* Marker = FindCourseMarker(GetWorld(), Station.Tag);
     int32 Width = 0, Height = 0;
     GetViewportSize(Width, Height);
-    if (Width != 1280 || Height != 720)
+    if (Width != ReviewWidth || Height != ReviewHeight)
     {
         EquipmentReviewStatus = TEXT("Capture requires a 1280 x 720 game viewport");
         return;
@@ -165,7 +192,72 @@ void AVPTraversalLabController::CaptureReviewFrame()
     }
     const FString Filename = FString::Printf(TEXT("Equipment-%s-%s-EV%.0f"), Pawn->WeaponLabel(), Station.Label, Station.ExposureEV);
     FScreenshotRequest::RequestScreenshot(FPaths::Combine(FPaths::ScreenShotDir(), Filename), false, true, false, FIntRect(), true);
+    const FString Screenshot = FScreenshotRequest::GetFilename();
+    if (Screenshot.IsEmpty())
+    {
+        EquipmentReviewStatus = TEXT("Could not request a screenshot");
+        return;
+    }
+    const auto Receipt = MakeShared<FJsonObject>();
+    Receipt->SetStringField(TEXT("schema"), TEXT("veilpoint-equipment-capture-v1"));
+    Receipt->SetStringField(TEXT("image"), FPaths::GetCleanFilename(Screenshot));
+    Receipt->SetStringField(TEXT("model"), Pawn->WeaponLabel());
+    Receipt->SetStringField(TEXT("station"), Station.Label);
+    Receipt->SetNumberField(TEXT("exposureEV"), Station.ExposureEV);
+    Receipt->SetNumberField(TEXT("horizontalFovDegrees"), Pawn->BodyCamera->FieldOfView);
+    Receipt->SetStringField(TEXT("engineVersion"), FEngineVersion::Current().ToString());
+    const FString SourceSha = ReadEquipmentReviewBuildSha();
+    if (!SourceSha.IsEmpty()) Receipt->SetStringField(TEXT("sourceSha"), SourceSha);
+    FVector CameraPosition;
+    FRotator CameraRotation;
+    GetPlayerViewPoint(CameraPosition, CameraRotation);
+    auto Camera = MakeShared<FJsonObject>();
+    Camera->SetNumberField(TEXT("xCm"), CameraPosition.X);
+    Camera->SetNumberField(TEXT("yCm"), CameraPosition.Y);
+    Camera->SetNumberField(TEXT("zCm"), CameraPosition.Z);
+    Camera->SetNumberField(TEXT("pitch"), CameraRotation.Pitch);
+    Camera->SetNumberField(TEXT("yaw"), CameraRotation.Yaw);
+    Camera->SetNumberField(TEXT("roll"), CameraRotation.Roll);
+    Receipt->SetObjectField(TEXT("camera"), Camera);
+    const auto Quality = Scalability::GetQualityLevels();
+    auto Graphics = MakeShared<FJsonObject>();
+    Graphics->SetNumberField(TEXT("resolutionPercent"), Quality.ResolutionQuality);
+    Graphics->SetNumberField(TEXT("antiAliasing"), Quality.AntiAliasingQuality);
+    Graphics->SetNumberField(TEXT("globalIllumination"), Quality.GlobalIlluminationQuality);
+    Graphics->SetNumberField(TEXT("reflections"), Quality.ReflectionQuality);
+    Graphics->SetNumberField(TEXT("shadows"), Quality.ShadowQuality);
+    Graphics->SetNumberField(TEXT("postProcessing"), Quality.PostProcessQuality);
+    Graphics->SetNumberField(TEXT("textures"), Quality.TextureQuality);
+    Receipt->SetObjectField(TEXT("scalability"), Graphics);
+    PendingReviewCapture = FPendingReviewCapture{Screenshot, Receipt};
     EquipmentReviewStatus = FString::Printf(TEXT("%s   Capture requested"), Station.Label);
+}
+
+void AVPTraversalLabController::FinishReviewCapture()
+{
+    if (!PendingReviewCapture.IsSet() || FScreenshotRequest::IsScreenshotRequested()) return;
+    auto Capture = MoveTemp(PendingReviewCapture.GetValue());
+    PendingReviewCapture.Reset();
+
+    FImage Image;
+    if (!FImageUtils::LoadImage(*Capture.Screenshot, Image) || Image.SizeX != ReviewWidth || Image.SizeY != ReviewHeight)
+    {
+        EquipmentReviewStatus = TEXT("Capture failed to save a 1280 x 720 screenshot");
+        return;
+    }
+    Capture.Receipt->SetNumberField(TEXT("width"), Image.SizeX);
+    Capture.Receipt->SetNumberField(TEXT("height"), Image.SizeY);
+    FString Json;
+    const auto Writer = TJsonWriterFactory<>::Create(&Json);
+    if (!FJsonSerializer::Serialize(Capture.Receipt, Writer)
+        || !FFileHelper::SaveStringToFile(Json, *FPaths::ChangeExtension(Capture.Screenshot, TEXT("json")),
+            FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
+    {
+        EquipmentReviewStatus = TEXT("Screenshot saved. Review data could not be written.");
+        return;
+    }
+    EquipmentReviewStatus = TEXT("Screenshot and review data saved");
+    UE_LOG(LogTemp, Display, TEXT("[VEILPOINT] Equipment review captured: %s"), *Capture.Screenshot);
 }
 
 bool AVPTraversalLabController::GoToCourse(FName Tag)
@@ -212,6 +304,7 @@ bool AVPTraversalLabController::PushPracticeProp()
 void AVPTraversalLabController::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
+    FinishReviewCapture();
     if (!IsPracticeRunning()) return;
     if (const auto* Prop = PracticeProp.Get())
     {

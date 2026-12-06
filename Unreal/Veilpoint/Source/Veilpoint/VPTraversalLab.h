@@ -36,6 +36,7 @@ private:
     void ResetReviewStation();
     void SwitchReviewModel();
     void CaptureReviewFrame();
+    void FinishReviewCapture();
     AVPPhysicsProp* FindPracticeProp() const;
     void OnPracticePush() { PushPracticeProp(); }
     TWeakObjectPtr<AVPPhysicsProp> PracticeProp;
@@ -47,6 +48,12 @@ private:
     int32 ReviewStation = INDEX_NONE;
     double ReviewReadyAt = 0.;
     FString EquipmentReviewStatus;
+    struct FPendingReviewCapture
+    {
+        FString Screenshot;
+        TSharedPtr<class FJsonObject> Receipt;
+    };
+    TOptional<FPendingReviewCapture> PendingReviewCapture;
 };
 
 UCLASS()
