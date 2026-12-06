@@ -19,7 +19,13 @@ MAPS = {"T_VPAKMLaminateBaseColor": "sRGB", "T_VPAKMLaminateRoughness": "Non-Col
 def texture_digest(image):
     samples = array("f", [0.]) * len(image.pixels)
     image.pixels.foreach_get(samples)
-    return hashlib.sha256(bytes(round(value * 255) for value in samples)).hexdigest()
+    pixels = bytes(round(value * 255) for value in samples)
+    width = image.size[0]
+    row_size = width * 4
+    side_size = (int((width - 1) * .84) + 1) * 4
+    last_row = len(pixels) - row_size
+    assert pixels[:side_size] == pixels[last_row:last_row + side_size], f"Visible grain seam in {image.name}"
+    return hashlib.sha256(pixels).hexdigest()
 
 
 def surface_digest(mesh, points):

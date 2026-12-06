@@ -119,7 +119,8 @@ The Unreal author verifies the source-file hashes before importing. It checks
 the mesh's full bounds, triangles, UVs, material slot and absence of simple
 collision before saving the mesh and its textured material. The linear grayscale
 roughness varies along the laminate grain and gives the exposed ends a separate
-finish. A tangent-space normal map adds shallow grain relief. The UE author flips
+finish. Color, roughness and the tangent-space normal share the grain pattern
+across the side UV seam. The UE author flips
 the normal map's green channel from the Blender and glTF convention on import.
 The first-person AKM view replaces three blockout pieces with that mesh at identity
 relative to the pivot. Blockouts remain available for early editor sessions.

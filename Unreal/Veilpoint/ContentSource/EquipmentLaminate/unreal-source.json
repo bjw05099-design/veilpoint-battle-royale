@@ -20,12 +20,12 @@
   "normalConvention": "tangent-positive-y",
   "files": {
     "SM_VPAKMLaminate.fbx": {
-      "bytes": 30828,
-      "sha256": "559a101660fcb1714a3833b250d5ba7fb58e7efa32ac9f3210af0bdfddb4817e"
+      "bytes": 30780,
+      "sha256": "86b407712719b8a716b3acf33e6480c8429732c2dc4e059a95836e22b82ab8bc"
     },
     "T_VPAKMLaminateBaseColor.png": {
-      "bytes": 40914,
-      "sha256": "8c7eb926a9d5f39377da1a83c27455a8ded89f5cca17ea8f1520473d0d19bdc4"
+      "bytes": 40764,
+      "sha256": "d0842eef30d89b3bdff76479554089ee630514b425d9988dbf3550087e0722d1"
     },
     "T_VPAKMLaminateRoughness.png": {
       "bytes": 39218,

@@ -66,17 +66,14 @@ def laminate(output):
         for col in range(width):
             u = col / (width - 1)
             if u < SIDE_U_MAX:
-                bend = .026 * math.sin(math.tau * (u * .85 + v * .5))
+                # A full turn in V repeats the same grain at the side UV seam.
+                bend = .026 * math.sin(math.tau * (u * .85 + v))
                 layers = math.cos(math.tau * (v + bend) * 7.)
                 grain = math.sin(math.tau * ((v + bend) * 37. + .25 * math.sin(math.tau * u)))
                 pores = math.sin(math.tau * (u * 25. + v * 53.)) * math.sin(math.tau * (u * 13. - v * 82.))
                 tone = .91 + .14 * layers + .057 * grain + .016 * pores
-                # A full turn in V gives the same roughness on either side of the wrap seam.
-                sheen_bend = .026 * math.sin(math.tau * (u * .85 + v))
-                sheen = math.cos(math.tau * (v + sheen_bend) * 7.)
-                grain_sheen = math.sin(math.tau * ((v + sheen_bend) * 37. + .25 * math.sin(math.tau * u)))
-                roughness = .55 - .078 * sheen - .036 * grain_sheen + .02 * pores
-                height_sample = .63 * grain_sheen + .22 * pores + .15 * sheen
+                roughness = .55 - .078 * layers - .036 * grain + .02 * pores
+                height_sample = .63 * grain + .22 * pores + .15 * layers
             else:
                 cross = (u - SIDE_U_MAX) / (1. - SIDE_U_MAX)
                 layers = math.cos(math.tau * (v * 6. + .22 * (cross - .52) ** 2))
