@@ -14,7 +14,9 @@ from mathutils import Vector
 UNREAL_MESH = "SM_VPAKMLaminate"
 UNREAL_BASE_COLOR = "T_VPAKMLaminateBaseColor"
 UNREAL_ROUGHNESS = "T_VPAKMLaminateRoughness"
+UNREAL_NORMAL = "T_VPAKMLaminateNormal"
 TEXTURE_SIZE = (512, 128)
+SIDE_U_MAX = .88
 
 
 def file_receipt(path):
@@ -35,15 +37,36 @@ def save_laminate_image(output, name, pixels, *, linear=False):
     return image
 
 
+def tangent_normals(heights):
+    width, height = TEXTURE_SIZE
+    pixels = []
+    for row in range(height):
+        for col in range(width):
+            if col / (width - 1) < SIDE_U_MAX:
+                # The side texture wraps in V, with the last row duplicating the first.
+                previous, following = (row - 1) % (height - 1), (row + 1) % (height - 1)
+            else:
+                previous, following = max(0, row - 1), min(height - 1, row + 1)
+            left = heights[row * width + max(0, col - 1)]
+            right = heights[row * width + min(width - 1, col + 1)]
+            below = heights[previous * width + col]
+            above = heights[following * width + col]
+            x, y = .085 * (left - right), .085 * (below - above)
+            length = math.sqrt(x * x + y * y + 1.)
+            pixels.extend((.5 + .5 * x / length, .5 + .5 * y / length, .5 + .5 / length, 1.))
+    return pixels
+
+
 def laminate(output):
     width, height = TEXTURE_SIZE
     color_pixels = []
     roughness_pixels = []
+    heights = []
     for row in range(height):
         v = row / (height - 1)
         for col in range(width):
             u = col / (width - 1)
-            if u < .88:
+            if u < SIDE_U_MAX:
                 bend = .026 * math.sin(math.tau * (u * .85 + v * .5))
                 layers = math.cos(math.tau * (v + bend) * 7.)
                 grain = math.sin(math.tau * ((v + bend) * 37. + .25 * math.sin(math.tau * u)))
@@ -54,14 +77,17 @@ def laminate(output):
                 sheen = math.cos(math.tau * (v + sheen_bend) * 7.)
                 grain_sheen = math.sin(math.tau * ((v + sheen_bend) * 37. + .25 * math.sin(math.tau * u)))
                 roughness = .55 - .078 * sheen - .036 * grain_sheen + .02 * pores
+                height_sample = .63 * grain_sheen + .22 * pores + .15 * sheen
             else:
-                cross = (u - .88) / .12
+                cross = (u - SIDE_U_MAX) / (1. - SIDE_U_MAX)
                 layers = math.cos(math.tau * (v * 6. + .22 * (cross - .52) ** 2))
                 grain = math.sin(math.tau * (v * 29. + cross * 9.))
                 tone = .80 + .11 * layers + .04 * grain
                 roughness = .63 - .057 * layers + .026 * grain
+                height_sample = .54 * grain + .35 * layers
             color_pixels.extend((.265 * tone, .129 * tone, .061 * tone, 1.))
             roughness_pixels.extend((roughness, roughness, roughness, 1.))
+            heights.append(height_sample)
 
     material = bpy.data.materials.new("VP Laminate Prototype")
     if material.node_tree is None:
@@ -78,9 +104,17 @@ def laminate(output):
     roughness.location = (-460, -220)
     channels = material.node_tree.nodes.new("ShaderNodeSeparateColor")
     channels.location = (-180, -220)
+    normal = material.node_tree.nodes.new("ShaderNodeTexImage")
+    normal.image = save_laminate_image(output, UNREAL_NORMAL, tangent_normals(heights), linear=True)
+    normal.extension = "EXTEND"
+    normal.location = (-460, -520)
+    normal_map = material.node_tree.nodes.new("ShaderNodeNormalMap")
+    normal_map.location = (-180, -520)
     material.node_tree.links.new(color.outputs["Color"], shader.inputs["Base Color"])
     material.node_tree.links.new(roughness.outputs["Color"], channels.inputs["Color"])
     material.node_tree.links.new(channels.outputs["Green"], shader.inputs["Roughness"])
+    material.node_tree.links.new(normal.outputs["Color"], normal_map.inputs["Color"])
+    material.node_tree.links.new(normal_map.outputs["Normal"], shader.inputs["Normal"])
     return material
 
 
@@ -194,12 +228,13 @@ def export_unreal_mesh(output, parts):
                              axis_forward="-Y", axis_up="Z", apply_unit_scale=True,
                              mesh_smooth_type="FACE", use_triangles=True, bake_anim=False, add_leaf_bones=False)
     return {
-        "schema": "veilpoint-equipment-unreal-source-v2",
+        "schema": "veilpoint-equipment-unreal-source-v3",
         "boundsCm": bounds,
         "triangles": len(mesh.data.loop_triangles),
         "textureSize": TEXTURE_SIZE,
+        "normalConvention": "tangent-positive-y",
         "files": {path.name: file_receipt(path) for path in (
-            fbx, output / f"{UNREAL_BASE_COLOR}.png", output / f"{UNREAL_ROUGHNESS}.png")},
+            fbx, output / f"{UNREAL_BASE_COLOR}.png", output / f"{UNREAL_ROUGHNESS}.png", output / f"{UNREAL_NORMAL}.png")},
     }
 
 
@@ -237,7 +272,12 @@ def main():
     preview = output / "akm-laminate-preview.png"
     scene.render.filepath = "//" + preview.name
     bpy.ops.wm.save_as_mainfile(filepath=str(blend), compress=True)
-    bpy.ops.export_scene.gltf(filepath=str(glb), export_format="GLB", use_selection=True)
+    # MikkTSpace needs the end caps triangulated when exporting tangents.
+    triangulation = [part.modifiers.new("Export triangulation", "TRIANGULATE") for part in parts]
+    bpy.ops.export_scene.gltf(filepath=str(glb), export_format="GLB", use_selection=True,
+                              export_apply=True, export_tangents=True)
+    for part, modifier in zip(parts, triangulation, strict=True):
+        part.modifiers.remove(modifier)
     bpy.ops.render.render(write_still=True)
     manifest = export_unreal_mesh(output, parts)
     manifest["blender"] = bpy.app.version_string

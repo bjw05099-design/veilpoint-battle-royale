@@ -64,11 +64,12 @@ test('AKM presentation consumes the cooked laminate exported by the Blender artw
  const config=fs.readFileSync(path.join(root,'Unreal','Veilpoint','Config','DefaultGame.ini'),'utf8');
  const view=read('VPCharacterWeaponView.cpp');
  const directory='/Game/Equipment/FirstPerson';
- assert.equal(manifest.schema,'veilpoint-equipment-unreal-source-v2');
+ assert.equal(manifest.schema,'veilpoint-equipment-unreal-source-v3');
+ assert.equal(manifest.normalConvention,'tangent-positive-y');
  assert.match(author,/ue5-author-equipment-meshes\.py"\), run_name="__main__"/);
  assert.ok(recipe.includes(`DIRECTORY = "${directory}"`));
  assert.ok(config.includes(`+DirectoriesToAlwaysCook=(Path="${directory}")`));
- for (const file of ['SM_VPAKMLaminate.fbx','T_VPAKMLaminateBaseColor.png','T_VPAKMLaminateRoughness.png']) {
+ for (const file of ['SM_VPAKMLaminate.fbx','T_VPAKMLaminateBaseColor.png','T_VPAKMLaminateRoughness.png','T_VPAKMLaminateNormal.png']) {
   const name=path.parse(file).name;
   const data=fs.readFileSync(path.join(source,file));
   assert.deepEqual(manifest.files[file],{bytes:data.length,sha256:createHash('sha256').update(data).digest('hex')});
@@ -79,9 +80,11 @@ test('AKM presentation consumes the cooked laminate exported by the Blender artw
   }
  }
  assert.match(view,/View\.Stock = AddMesh\(Furniture, View\.Root\.Get\(\), FTransform::Identity, nullptr\)/);
- assert.match(view,/GetTextureParameterValue\(FMaterialParameterInfo\(TEXT\("LaminateBaseColor"\)\), BaseColor\)/);
- assert.match(view,/GetTextureParameterValue\(FMaterialParameterInfo\(TEXT\("LaminateRoughness"\)\), Roughness\)/);
+ for (const input of ['LaminateBaseColor','LaminateRoughness','LaminateNormal']) {
+  assert.ok(view.includes(`HasEquipmentTexture(*Finish, TEXT("${input}"), ${input})`));
+ }
  assert.match(recipe,/configure_texture\(roughness, manifest\["textureSize"\], srgb=False,\s+compression=unreal\.TextureCompressionSettings\.TC_GRAYSCALE\)/);
+ assert.match(recipe,/configure_texture\(normal, manifest\["textureSize"\], srgb=False,\s+compression=unreal\.TextureCompressionSettings\.TC_NORMALMAP, flip_green=True\)/);
 });
 
 test('shot feedback originates after authoritative ammunition admission and cover blocks player damage',()=>{

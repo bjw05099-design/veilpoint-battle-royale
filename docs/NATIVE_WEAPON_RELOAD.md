@@ -52,7 +52,7 @@ scripts automatically. For a separately authored world, run
 cooking. The packaging configuration includes `/Game/Materials/Equipment`
 and `/Game/Equipment/FirstPerson` because the first-person view loads those
 assets on demand. The Aden loadout diagnostic checks the cooked finishes and
-the AKM's imported mesh, base color and roughness.
+the AKM's imported mesh, base color, roughness and normal map.
 
 ## First-person visual review
 
@@ -111,19 +111,21 @@ $blender = (Get-Content .tools/paths.json -Raw | ConvertFrom-Json).blender
 Use a fresh output directory. The editable `.blend` and textured `.glb`
 retain three separate pieces. The FBX joins the pieces into one static mesh
 with 396 triangles, one material slot and a shared origin at the existing
-first-person model pivot. The FBX and 512 × 128 base-color and roughness
-textures are authoring inputs under `Unreal/Veilpoint/ContentSource/EquipmentLaminate`
+first-person model pivot. The FBX and 512 × 128 base-color, roughness and
+normal textures are authoring inputs under `Unreal/Veilpoint/ContentSource/EquipmentLaminate`
 along with the editable Blender file and source receipt.
 
 The Unreal author verifies the source-file hashes before importing. It checks
 the mesh's full bounds, triangles, UVs, material slot and absence of simple
 collision before saving the mesh and its textured material. The linear grayscale
 roughness varies along the laminate grain and gives the exposed ends a separate
-finish. The first-person AKM view replaces the three blockout pieces with that
-mesh at identity relative to the pivot. Blockouts remain available for early
-editor sessions. F12 review and the Aden diagnostics require the authored mesh
-and both textures for AKM. Compare scale, seams and material response at the
-three review stations before finalizing the geometry.
+finish. A tangent-space normal map adds shallow grain relief. The UE author flips
+the normal map's green channel from the Blender and glTF convention on import.
+The first-person AKM view replaces three blockout pieces with that mesh at identity
+relative to the pivot. Blockouts remain available for early editor sessions.
+F12 review and the Aden diagnostics require the authored mesh and material maps
+for AKM. Compare scale, seams and material response at the three review stations
+before finalizing the geometry.
 
 ## Shared first-person motion
 

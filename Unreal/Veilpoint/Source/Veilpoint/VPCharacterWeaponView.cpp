@@ -29,6 +29,14 @@ constexpr TCHAR LaminateMesh[] = TEXT("/Game/Equipment/FirstPerson/SM_VPAKMLamin
 constexpr TCHAR TexturedLaminateFinish[] = TEXT("/Game/Equipment/FirstPerson/M_VPAKMLaminate.M_VPAKMLaminate");
 constexpr TCHAR LaminateBaseColor[] = TEXT("/Game/Equipment/FirstPerson/T_VPAKMLaminateBaseColor.T_VPAKMLaminateBaseColor");
 constexpr TCHAR LaminateRoughness[] = TEXT("/Game/Equipment/FirstPerson/T_VPAKMLaminateRoughness.T_VPAKMLaminateRoughness");
+constexpr TCHAR LaminateNormal[] = TEXT("/Game/Equipment/FirstPerson/T_VPAKMLaminateNormal.T_VPAKMLaminateNormal");
+
+bool HasEquipmentTexture(const UMaterialInterface& Material, FName Parameter, const TCHAR* ExpectedPath)
+{
+    UTexture* Texture = nullptr;
+    return Material.GetTextureParameterValue(FMaterialParameterInfo(Parameter), Texture)
+        && GetPathNameSafe(Texture) == ExpectedPath;
+}
 }
 
 void AVPCharacter::BuildWeaponView()
@@ -155,15 +163,12 @@ bool AVPCharacter::HasWeaponView() const
     const auto* Finish = Active.Stock->GetMaterial(0);
     if (WeaponModel != EVPWeaponModel::AKM) return GetPathNameSafe(Finish) == PolymerFinish;
 
-    UTexture* BaseColor = nullptr;
-    UTexture* Roughness = nullptr;
     return GetPathNameSafe(Active.Stock->GetStaticMesh()) == LaminateMesh
         && Active.Stock->GetRelativeTransform().Equals(FTransform::Identity)
         && Finish && Finish->GetPathName() == TexturedLaminateFinish
-        && Finish->GetTextureParameterValue(FMaterialParameterInfo(TEXT("LaminateBaseColor")), BaseColor)
-        && GetPathNameSafe(BaseColor) == LaminateBaseColor
-        && Finish->GetTextureParameterValue(FMaterialParameterInfo(TEXT("LaminateRoughness")), Roughness)
-        && GetPathNameSafe(Roughness) == LaminateRoughness;
+        && HasEquipmentTexture(*Finish, TEXT("LaminateBaseColor"), LaminateBaseColor)
+        && HasEquipmentTexture(*Finish, TEXT("LaminateRoughness"), LaminateRoughness)
+        && HasEquipmentTexture(*Finish, TEXT("LaminateNormal"), LaminateNormal);
 }
 
 void AVPCharacter::Landed(const FHitResult& Hit)
