@@ -69,8 +69,8 @@ model revisions under the same light. The capture uses the normal 92° resting
 view at 1280 × 720. Press I to switch the model, U to restage the camera after
 moving, and F12 to capture after the view settles. The PNG filename includes
 the active model, station and EV. Once a 1280 × 720 PNG decodes successfully,
-the review tool saves an adjacent JSON receipt with the camera, exposure,
-graphics settings, engine version and packaged source SHA when available.
+the review tool saves an adjacent JSON receipt with the image checksum, camera,
+exposure, graphics settings, engine version and packaged source SHA when available.
 
 Place one PNG and its JSON for each model at each station in a review folder.
 Run the following from the repository to check the six images and record their
@@ -79,6 +79,10 @@ SHA-256 hashes. Keep a folder per build and graphics configuration.
 ```powershell
 node scripts/verify-native-equipment-review.cjs path/to/capture-folder
 ```
+
+Add the earlier capture folder as a second argument to compare revisions. The
+report checks the earlier cameras and graphics settings, then indicates which
+of the six PNG files have identical bytes.
 
 The room and canopy are development fixtures. Movement and view transitions
 can be inspected with normal PC inputs. The screenshot excludes Slate UI and

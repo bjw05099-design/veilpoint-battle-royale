@@ -6,8 +6,8 @@ const {createHash} = require('node:crypto');
 
 const MODELS = ['AKM', 'M4A1'];
 const EXPOSURE = new Map([['Daylight', 14], ['Shade', 12], ['Interior', 9]]);
-const GRAPHICS_FIELDS = ['resolutionPercent', 'antiAliasing', 'globalIllumination', 'reflections', 'shadows',
-  'postProcessing', 'textures'];
+const GRAPHICS_FIELDS = ['resolutionPercent', 'viewDistance', 'antiAliasing', 'globalIllumination', 'reflections',
+  'shadows', 'postProcessing', 'textures', 'effects', 'foliage', 'shading', 'landscape'];
 const CAMERA_FIELDS = ['xCm', 'yCm', 'zCm', 'pitch', 'yaw', 'roll'];
 const PNG_SIGNATURE = Buffer.from('89504e470d0a1a0a', 'hex');
 const PNG_END = Buffer.from('0000000049454e44ae426082', 'hex');
@@ -47,8 +47,23 @@ function readFrame(directory, receiptName) {
   if (width !== 1280 || height !== 720 || width !== receipt.width || height !== receipt.height) {
     throw new Error(`${image} does not match its required 1280 x 720 receipt`);
   }
+  if (createHash('sha1').update(png).digest('hex') !== receipt.imageSha1) {
+    throw new Error(`${image} bytes do not match its capture receipt`);
+  }
   return {model, station, exposureEV, image, width, height, horizontalFovDegrees, engineVersion, sourceSha,
     scalability, camera, sha256: createHash('sha256').update(png).digest('hex')};
+}
+
+function sameView(a, b) {
+  return Math.abs(a.horizontalFovDegrees - b.horizontalFovDegrees) <= 0.1001 && CAMERA_FIELDS.every((field, index) => {
+    if (index < 3) return Math.abs(a.camera[field] - b.camera[field]) <= 0.5;
+    const delta = (a.camera[field] % 360) - (b.camera[field] % 360);
+    return Math.abs(delta - 360 * Math.round(delta / 360)) <= 0.15;
+  });
+}
+
+function sameGraphics(a, b) {
+  return a.engineVersion === b.engineVersion && GRAPHICS_FIELDS.every(field => a.scalability[field] === b.scalability[field]);
 }
 
 function verifyEquipmentReview(directory) {
@@ -68,31 +83,41 @@ function verifyEquipmentReview(directory) {
       if (!frame) throw new Error(`Missing capture for ${model}/${station}`);
       return frame;
     });
-    const [a, b] = pair;
-    if (CAMERA_FIELDS.some((field, index) => {
-      if (index < 3) return Math.abs(a.camera[field] - b.camera[field]) > 0.5;
-      const delta = (a.camera[field] % 360) - (b.camera[field] % 360);
-      return Math.abs(delta - 360 * Math.round(delta / 360)) > 0.15;
-    })) throw new Error(`${station} captures use different camera positions or headings`);
+    if (!sameView(...pair)) throw new Error(`${station} captures use different camera positions, headings or field of view`);
     ordered.push(...pair);
   }
   const {engineVersion, sourceSha, scalability} = ordered[0];
-  const expectedQuality = JSON.stringify(scalability);
-  const mismatch = ordered.find(frame => frame.engineVersion !== engineVersion || frame.sourceSha !== sourceSha
-    || JSON.stringify(frame.scalability) !== expectedQuality);
+  const mismatch = ordered.find(frame => frame.sourceSha !== sourceSha || !sameGraphics(frame, ordered[0]));
   if (mismatch) throw new Error(`${mismatch.image} uses a different build or scalability setting`);
   return {schema: 'veilpoint-equipment-review-set-v1', engineVersion, sourceSha, scalability,
     frames: ordered.map(({engineVersion: engine, sourceSha: sha, scalability: quality, ...frame}) => frame)};
 }
 
+function compareEquipmentReviews(candidateDirectory, baselineDirectory) {
+  const candidate = verifyEquipmentReview(candidateDirectory);
+  const baseline = verifyEquipmentReview(baselineDirectory);
+  if (!sameGraphics(candidate, baseline)) throw new Error('The candidate and baseline use different engines or scalability settings');
+  const pairs = candidate.frames.map((frame, index) => {
+    const reference = baseline.frames[index];
+    if (!sameView(frame, reference)) throw new Error(`${frame.model}/${frame.station} does not match the baseline camera`);
+    return {model: frame.model, station: frame.station, baselineImage: reference.image, candidateImage: frame.image,
+      samePngBytes: frame.sha256 === reference.sha256};
+  });
+  return {...candidate, baseline: {sourceSha: baseline.sourceSha, pairs}};
+}
+
 if (require.main === module) {
   try {
-    if (process.argv.length !== 3) throw new Error('Usage: node scripts/verify-native-equipment-review.cjs <capture-folder>');
-    process.stdout.write(`${JSON.stringify(verifyEquipmentReview(process.argv[2]), null, 2)}\n`);
+    const [directory, baseline] = process.argv.slice(2);
+    if (!directory || process.argv.length > 4) {
+      throw new Error('Usage: node scripts/verify-native-equipment-review.cjs <capture-folder> [baseline-folder]');
+    }
+    const report = baseline ? compareEquipmentReviews(directory, baseline) : verifyEquipmentReview(directory);
+    process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;
   }
 }
 
-module.exports = {verifyEquipmentReview};
+module.exports = {verifyEquipmentReview, compareEquipmentReviews};

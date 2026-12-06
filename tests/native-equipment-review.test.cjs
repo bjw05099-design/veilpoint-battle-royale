@@ -4,10 +4,11 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const {createHash} = require('node:crypto');
 const {test} = require('node:test');
 const {deflateSync} = require('node:zlib');
 const {crc32} = require('../scripts/package-offline-demo.cjs');
-const {verifyEquipmentReview} = require('../scripts/verify-native-equipment-review.cjs');
+const {verifyEquipmentReview, compareEquipmentReviews} = require('../scripts/verify-native-equipment-review.cjs');
 
 function pngChunk(name, data) {
   const body = Buffer.concat([Buffer.from(name), data]);
@@ -18,16 +19,19 @@ function pngChunk(name, data) {
   return chunk;
 }
 
-function png(width, height) {
+function png(width, height, shade = 0) {
   const header = Buffer.alloc(13);
   header.writeUInt32BE(width, 0);
   header.writeUInt32BE(height, 4);
   header[8] = 8;
+  const data = Buffer.alloc((width + 1) * height, shade);
+  for (let row = 0; row < height; row++) data[row * (width + 1)] = 0;
   return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), pngChunk('IHDR', header),
-    pngChunk('IDAT', deflateSync(Buffer.alloc((width + 1) * height))), pngChunk('IEND', Buffer.alloc(0))]);
+    pngChunk('IDAT', deflateSync(data)), pngChunk('IEND', Buffer.alloc(0))]);
 }
 
 const REVIEW_PNG = png(1280, 720);
+const REVIEW_SHA1 = createHash('sha1').update(REVIEW_PNG).digest('hex');
 
 function captures(t, update = () => {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'veilpoint-equipment-review-'));
@@ -40,10 +44,11 @@ function captures(t, update = () => {}) {
     for (const model of ['AKM', 'M4A1']) {
       const name = `Equipment-${model}-${station}-EV${exposureEV}00000`;
       const receipt = {schema: 'veilpoint-equipment-capture-v1', model, station, exposureEV,
-        image: `${name}.png`, horizontalFovDegrees: 92, engineVersion: '5.8.4-58902052', sourceSha: 'a'.repeat(40),
+        image: `${name}.png`, imageSha1: REVIEW_SHA1, horizontalFovDegrees: 92,
+        engineVersion: '5.8.4-58902052', sourceSha: 'a'.repeat(40),
         width: 1280, height: 720, camera: {xCm: exposureEV, yCm: 1, zCm: 150, pitch: -3, yaw: 0, roll: 0},
-        scalability: {resolutionPercent: 100, antiAliasing: 3, globalIllumination: 3, reflections: 3,
-          shadows: 3, postProcessing: 3, textures: 3}};
+        scalability: {resolutionPercent: 100, viewDistance: 3, antiAliasing: 3, globalIllumination: 3, reflections: 3,
+          shadows: 3, postProcessing: 3, textures: 3, effects: 3, foliage: 3, shading: 3, landscape: 3}};
       update(receipt);
       const meta = path.join(dir, `${name}.json`);
       const image = path.join(dir, `${name}.png`);
@@ -95,8 +100,41 @@ test('equipment review refuses mismatched camera, graphics and image evidence', 
     fs.writeFileSync(files[0].image, png(640, 360));
     assert.throws(() => verifyEquipmentReview(dir), /1280 x 720/);
   });
+  await t.test('replaced PNG with the same name and resolution', sub => {
+    const {dir, files} = captures(sub);
+    fs.writeFileSync(files[0].image, png(1280, 720, 32));
+    assert.throws(() => verifyEquipmentReview(dir), /bytes do not match its capture receipt/);
+  });
   await t.test('non-adjacent screenshot', sub => {
     const {dir} = captures(sub, receipt => { receipt.image = `../${receipt.image}`; });
     assert.throws(() => verifyEquipmentReview(dir), /adjacent PNG/);
   });
+});
+
+test('equipment review compares aligned screenshots across source revisions', t => {
+  const baseline = captures(t);
+  const candidate = captures(t, receipt => { receipt.sourceSha = 'b'.repeat(40); });
+  const updated = candidate.files[0];
+  const newImage = png(1280, 720, 64);
+  const receipt = JSON.parse(fs.readFileSync(updated.meta, 'utf8'));
+  receipt.imageSha1 = createHash('sha1').update(newImage).digest('hex');
+  fs.writeFileSync(updated.image, newImage);
+  fs.writeFileSync(updated.meta, JSON.stringify(receipt));
+
+  const report = compareEquipmentReviews(candidate.dir, baseline.dir);
+  assert.equal(report.sourceSha, 'b'.repeat(40));
+  assert.equal(report.baseline.sourceSha, 'a'.repeat(40));
+  const changed = report.baseline.pairs.filter(pair => !pair.samePngBytes);
+  assert.deepEqual(changed.map(({model,station}) => `${model}/${station}`), ['AKM/Daylight']);
+});
+
+test('equipment review refuses a baseline with a different station view or shading quality', t => {
+  const baseline = captures(t);
+  const moved = captures(t, receipt => {
+    if (receipt.station === 'Shade') receipt.camera.xCm += 10;
+  });
+  assert.throws(() => compareEquipmentReviews(moved.dir, baseline.dir), /does not match the baseline camera/);
+
+  const quality = captures(t, receipt => { receipt.scalability.shading = 2; });
+  assert.throws(() => compareEquipmentReviews(quality.dir, baseline.dir), /different engines or scalability settings/);
 });

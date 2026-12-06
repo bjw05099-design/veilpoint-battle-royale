@@ -31,6 +31,7 @@ public:
 
 private:
     virtual void SetupInputComponent() override;
+    virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
     void ResetCourse();
     void SelectNextReviewStation();
     void ResetReviewStation();
@@ -52,6 +53,8 @@ private:
     {
         FString Screenshot;
         TSharedPtr<class FJsonObject> Receipt;
+        FVector CameraPosition;
+        FRotator CameraRotation;
     };
     TOptional<FPendingReviewCapture> PendingReviewCapture;
 };

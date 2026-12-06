@@ -28,6 +28,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "Misc/SecureHash.h"
 #include "Scalability.h"
 #include "Serialization/JsonSerializer.h"
 #include "UnrealClient.h"
@@ -117,6 +118,12 @@ bool AVPTraversalLabController::IsEquipmentReview() const
     static const bool bRequested = FParse::Param(FCommandLine::Get(), TEXT("VPEquipmentReview"));
     return bRequested && IsLocalController() && GetNetMode() == NM_Standalone;
 #endif
+}
+
+void AVPTraversalLabController::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+    FScreenshotRequest::OnScreenshotRequestProcessed().RemoveAll(this);
+    Super::EndPlay(EndPlayReason);
 }
 
 void AVPTraversalLabController::SelectNextReviewStation()
@@ -222,31 +229,56 @@ void AVPTraversalLabController::CaptureReviewFrame()
     const auto Quality = Scalability::GetQualityLevels();
     auto Graphics = MakeShared<FJsonObject>();
     Graphics->SetNumberField(TEXT("resolutionPercent"), Quality.ResolutionQuality);
+    Graphics->SetNumberField(TEXT("viewDistance"), Quality.ViewDistanceQuality);
     Graphics->SetNumberField(TEXT("antiAliasing"), Quality.AntiAliasingQuality);
     Graphics->SetNumberField(TEXT("globalIllumination"), Quality.GlobalIlluminationQuality);
     Graphics->SetNumberField(TEXT("reflections"), Quality.ReflectionQuality);
     Graphics->SetNumberField(TEXT("shadows"), Quality.ShadowQuality);
     Graphics->SetNumberField(TEXT("postProcessing"), Quality.PostProcessQuality);
     Graphics->SetNumberField(TEXT("textures"), Quality.TextureQuality);
+    Graphics->SetNumberField(TEXT("effects"), Quality.EffectsQuality);
+    Graphics->SetNumberField(TEXT("foliage"), Quality.FoliageQuality);
+    Graphics->SetNumberField(TEXT("shading"), Quality.ShadingQuality);
+    Graphics->SetNumberField(TEXT("landscape"), Quality.LandscapeQuality);
     Receipt->SetObjectField(TEXT("scalability"), Graphics);
-    PendingReviewCapture = FPendingReviewCapture{Screenshot, Receipt};
+    PendingReviewCapture = FPendingReviewCapture{Screenshot, Receipt, CameraPosition, CameraRotation};
+    FScreenshotRequest::OnScreenshotRequestProcessed().AddUObject(this, &AVPTraversalLabController::FinishReviewCapture);
     EquipmentReviewStatus = FString::Printf(TEXT("%s   Capture requested"), Station.Label);
 }
 
 void AVPTraversalLabController::FinishReviewCapture()
 {
-    if (!PendingReviewCapture.IsSet() || FScreenshotRequest::IsScreenshotRequested()) return;
+    FScreenshotRequest::OnScreenshotRequestProcessed().RemoveAll(this);
+    if (!PendingReviewCapture.IsSet()) return;
     auto Capture = MoveTemp(PendingReviewCapture.GetValue());
     PendingReviewCapture.Reset();
 
+    const auto* Pawn = Cast<AVPCharacter>(GetPawn());
+    FVector Position;
+    FRotator Rotation;
+    GetPlayerViewPoint(Position, Rotation);
+    if (!Pawn || !Pawn->BodyCamera || IsDesktopMenuOpen() || ReviewStation == INDEX_NONE
+        || Capture.Receipt->GetStringField(TEXT("model")) != Pawn->WeaponLabel()
+        || Capture.Receipt->GetStringField(TEXT("station")) != ReviewStations[ReviewStation].Label
+        || !Position.Equals(Capture.CameraPosition, .5) || !Rotation.Equals(Capture.CameraRotation, .15)
+        || !FMath::IsNearlyEqual(Pawn->BodyCamera->FieldOfView, VPWeaponView::HipFov, .1f))
+    {
+        EquipmentReviewStatus = TEXT("Review view changed. Press U and capture again.");
+        return;
+    }
+
+    TArray64<uint8> Encoded;
     FImage Image;
-    if (!FImageUtils::LoadImage(*Capture.Screenshot, Image) || Image.SizeX != ReviewWidth || Image.SizeY != ReviewHeight)
+    if (!FFileHelper::LoadFileToArray(Encoded, *Capture.Screenshot)
+        || !FImageUtils::DecompressImage(Encoded.GetData(), Encoded.Num(), Image)
+        || Image.SizeX != ReviewWidth || Image.SizeY != ReviewHeight)
     {
         EquipmentReviewStatus = TEXT("Capture failed to save a 1280 x 720 screenshot");
         return;
     }
     Capture.Receipt->SetNumberField(TEXT("width"), Image.SizeX);
     Capture.Receipt->SetNumberField(TEXT("height"), Image.SizeY);
+    Capture.Receipt->SetStringField(TEXT("imageSha1"), FSHA1::HashBuffer(Encoded.GetData(), Encoded.Num()).ToString().ToLower());
     FString Json;
     const auto Writer = TJsonWriterFactory<>::Create(&Json);
     if (!FJsonSerializer::Serialize(Capture.Receipt, Writer)
@@ -304,7 +336,6 @@ bool AVPTraversalLabController::PushPracticeProp()
 void AVPTraversalLabController::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
-    FinishReviewCapture();
     if (!IsPracticeRunning()) return;
     if (const auto* Prop = PracticeProp.Get())
     {
