@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import struct
 from pathlib import Path
 
 import unreal
@@ -21,7 +22,7 @@ def import_task(source, factory, options=None):
     task.set_editor_property("destination_name", source.stem)
     task.set_editor_property("automated", True)
     task.set_editor_property("replace_existing", True)
-    task.set_editor_property("replace_existing_settings", True)
+    task.set_editor_property("replace_existing_settings", options is not None)
     task.set_editor_property("save", False)
     task.set_editor_property("factory", factory)
     if options is not None:
@@ -42,7 +43,9 @@ def mesh_import_options():
     settings.set_editor_property("generate_lightmap_u_vs", False)
     settings.set_editor_property("build_nanite", False)
     settings.set_editor_property("transform_vertex_to_absolute", True)
-    settings.set_editor_property("convert_scene", False)
+    # Convert the FBX axes before the bounds check so the original pivot faces forward in Unreal.
+    settings.set_editor_property("convert_scene", True)
+    settings.set_editor_property("force_front_x_axis", False)
     settings.set_editor_property("convert_scene_unit", True)
     settings.set_editor_property("import_uniform_scale", 1.)
     settings.set_editor_property("import_translation", unreal.Vector(0., 0., 0.))
@@ -65,9 +68,7 @@ def verify_mesh(mesh, manifest):
         raise RuntimeError("Laminate requires its original triangles, UVs, one finish and zero collision hulls")
 
 
-def configure_texture(texture, expected_size, *, srgb, compression, flip_green=False):
-    if [texture.blueprint_get_size_x(), texture.blueprint_get_size_y()] != expected_size:
-        raise RuntimeError(f"Laminate texture resolution changed during import: {texture.get_path_name()}")
+def configure_texture(texture, *, srgb, compression, flip_green=False):
     texture.set_editor_property("compression_settings", compression)
     texture.set_editor_property("srgb", srgb)
     texture.set_editor_property("flip_green_channel", flip_green)
@@ -88,6 +89,9 @@ def author_akm_laminate():
         data = path.read_bytes()
         if manifest["files"][path.name] != {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}:
             raise RuntimeError(f"Equipment source differs from its Blender export receipt: {path.name}")
+        if path in textures and (len(data) < 24 or data[12:16] != b"IHDR"
+                                 or list(struct.unpack(">II", data[16:24])) != manifest["textureSize"]):
+            raise RuntimeError(f"Laminate texture dimensions differ from the source receipt: {path.name}")
 
     assets = unreal.EditorAssetLibrary
     tools = unreal.AssetToolsHelpers.get_asset_tools()
@@ -112,11 +116,11 @@ def author_akm_laminate():
 
     mesh, color, roughness, normal = imported
     verify_mesh(mesh, manifest)
-    configure_texture(color, manifest["textureSize"], srgb=True, compression=unreal.TextureCompressionSettings.TC_DEFAULT)
-    configure_texture(roughness, manifest["textureSize"], srgb=False,
+    configure_texture(color, srgb=True, compression=unreal.TextureCompressionSettings.TC_DEFAULT)
+    configure_texture(roughness, srgb=False,
                       compression=unreal.TextureCompressionSettings.TC_GRAYSCALE)
     # Blender and glTF use positive tangent Y. Unreal's normal texture uses negative Y.
-    configure_texture(normal, manifest["textureSize"], srgb=False,
+    configure_texture(normal, srgb=False,
                       compression=unreal.TextureCompressionSettings.TC_NORMALMAP, flip_green=True)
 
     target = f"{DIRECTORY}/{MATERIAL}"

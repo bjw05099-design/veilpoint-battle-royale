@@ -123,9 +123,10 @@ first-person model pivot. The FBX and 512 × 128 base-color, roughness and
 normal textures are authoring inputs under `Unreal/Veilpoint/ContentSource/EquipmentLaminate`
 along with the editable Blender file and source receipt.
 
-The Unreal author verifies the source-file hashes before importing. It checks
-the mesh's full bounds, triangles, UVs, material slot and absence of simple
-collision before saving the mesh and its textured material. The linear grayscale
+The Unreal author verifies the source-file hashes and texture dimensions before
+importing. It converts the FBX axes and checks the mesh's full bounds, triangles,
+UVs, material slot and absence of simple collision before saving the mesh and
+its textured material. The linear grayscale
 roughness varies along the laminate grain and gives the exposed ends a separate
 finish. Color, roughness and the tangent-space normal share the grain pattern
 across the side UV seam. The UE author flips

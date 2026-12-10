@@ -129,8 +129,9 @@ test('AKM presentation consumes the cooked laminate exported by the Blender artw
  for (const input of ['LaminateBaseColor','LaminateRoughness','LaminateNormal']) {
   assert.ok(view.includes(`HasEquipmentTexture(*Finish, TEXT("${input}"), ${input})`));
  }
- assert.match(recipe,/configure_texture\(roughness, manifest\["textureSize"\], srgb=False,\s+compression=unreal\.TextureCompressionSettings\.TC_GRAYSCALE\)/);
- assert.match(recipe,/configure_texture\(normal, manifest\["textureSize"\], srgb=False,\s+compression=unreal\.TextureCompressionSettings\.TC_NORMALMAP, flip_green=True\)/);
+ assert.match(recipe,/set_editor_property\("convert_scene", True\)/);
+ assert.match(recipe,/configure_texture\(roughness, srgb=False,\s+compression=unreal\.TextureCompressionSettings\.TC_GRAYSCALE\)/);
+ assert.match(recipe,/configure_texture\(normal, srgb=False,\s+compression=unreal\.TextureCompressionSettings\.TC_NORMALMAP, flip_green=True\)/);
 });
 
 test('shot feedback originates after authoritative ammunition admission and cover blocks player damage',()=>{
