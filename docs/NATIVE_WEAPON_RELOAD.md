@@ -84,6 +84,10 @@ Add the earlier capture folder as a second argument to compare revisions. The
 report checks the earlier cameras and graphics settings, then indicates which
 of the six PNG files have identical bytes.
 
+For a Win64 review, add `--package path/to/Windows/BUILD_INFO.json`. The verifier
+requires all six candidate capture receipts to match that package's full source
+SHA. It also checks for separate viewpoints at the three lighting stations.
+
 The room and canopy are development fixtures. Movement and view transitions
 can be inspected with normal PC inputs. The screenshot excludes Slate UI and
 uses the game viewport. Record motion separately from the same viewport.

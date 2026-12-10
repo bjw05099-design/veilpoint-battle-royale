@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const {spawnSync} = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -137,4 +138,33 @@ test('equipment review refuses a baseline with a different station view or shadi
 
   const quality = captures(t, receipt => { receipt.scalability.shading = 2; });
   assert.throws(() => compareEquipmentReviews(quality.dir, baseline.dir), /different engines or scalability settings/);
+});
+
+test('equipment review rejects different lighting labels that reuse the same viewpoint', t => {
+  const {dir} = captures(t, receipt => {
+    if (receipt.station === 'Shade') receipt.camera.xCm = 14;
+  });
+  assert.throws(() => verifyEquipmentReview(dir), /Shade repeats the Daylight camera/);
+});
+
+test('packaged equipment review verifies the exact source revision of the candidate captures', t => {
+  const candidate = captures(t);
+  const editor = captures(t, receipt => { delete receipt.sourceSha; });
+  const script = path.join(__dirname, '../scripts/verify-native-equipment-review.cjs');
+  const buildInfo = path.join(candidate.dir, 'BUILD_INFO.json');
+  const verify = folder => spawnSync(process.execPath, [script, folder, '--package', buildInfo], {encoding:'utf8'});
+  const receipt = {schema:'veilpoint-packaged-build-v1', engine:'5.8', sourceSha:'A'.repeat(40)};
+  fs.writeFileSync(buildInfo, JSON.stringify(receipt));
+  const matched = verify(candidate.dir);
+  assert.equal(matched.status, 0, matched.stderr);
+  assert.equal(JSON.parse(matched.stdout).sourceSha, 'a'.repeat(40));
+  assert.match(verify(editor.dir).stderr, /Found no package SHA/);
+
+  fs.writeFileSync(buildInfo, JSON.stringify({...receipt, sourceSha:'b'.repeat(40)}));
+  const stale = verify(candidate.dir);
+  assert.equal(stale.status, 1);
+  assert.match(stale.stderr, /Captures must use package b{40}/);
+
+  fs.writeFileSync(buildInfo, JSON.stringify({...receipt, sourceSha:'a'.repeat(12)}));
+  assert.match(verify(candidate.dir).stderr, /full source SHA/);
 });

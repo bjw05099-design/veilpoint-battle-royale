@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {createHash} = require('node:crypto');
+const {parseArgs} = require('node:util');
 
 const MODELS = ['AKM', 'M4A1'];
 const EXPOSURE = new Map([['Daylight', 14], ['Shade', 12], ['Interior', 9]]);
@@ -11,6 +12,7 @@ const GRAPHICS_FIELDS = ['resolutionPercent', 'viewDistance', 'antiAliasing', 'g
 const CAMERA_FIELDS = ['xCm', 'yCm', 'zCm', 'pitch', 'yaw', 'roll'];
 const PNG_SIGNATURE = Buffer.from('89504e470d0a1a0a', 'hex');
 const PNG_END = Buffer.from('0000000049454e44ae426082', 'hex');
+const SOURCE_SHA = /^[a-f\d]{40}$/i;
 
 function numericFields(source, fields, label) {
   const result = {};
@@ -32,7 +34,7 @@ function readFrame(directory, receiptName) {
     throw new Error(`${receiptName} requires the 92 degree resting view`);
   }
   if (typeof engineVersion !== 'string' || !/^5\.8\./.test(engineVersion)
-      || (sourceSha !== null && (typeof sourceSha !== 'string' || !/^[a-f\d]{40}$/i.test(sourceSha)))) {
+      || (sourceSha !== null && (typeof sourceSha !== 'string' || !SOURCE_SHA.test(sourceSha)))) {
     throw new Error(`${receiptName} has invalid UE 5.8 build information`);
   }
   const camera = numericFields(receipt.camera, CAMERA_FIELDS, receiptName);
@@ -50,7 +52,8 @@ function readFrame(directory, receiptName) {
   if (createHash('sha1').update(png).digest('hex') !== receipt.imageSha1) {
     throw new Error(`${image} bytes do not match its capture receipt`);
   }
-  return {model, station, exposureEV, image, width, height, horizontalFovDegrees, engineVersion, sourceSha,
+  return {model, station, exposureEV, image, width, height, horizontalFovDegrees, engineVersion,
+    sourceSha: sourceSha?.toLowerCase() ?? null,
     scalability, camera, sha256: createHash('sha256').update(png).digest('hex')};
 }
 
@@ -89,6 +92,11 @@ function verifyEquipmentReview(directory) {
   const {engineVersion, sourceSha, scalability} = ordered[0];
   const mismatch = ordered.find(frame => frame.sourceSha !== sourceSha || !sameGraphics(frame, ordered[0]));
   if (mismatch) throw new Error(`${mismatch.image} uses a different build or scalability setting`);
+  const stationViews = ordered.filter(frame => frame.model === MODELS[0]);
+  for (const [index, frame] of stationViews.entries()) {
+    const repeated = stationViews.slice(0, index).find(other => sameView(frame, other));
+    if (repeated) throw new Error(`${frame.station} repeats the ${repeated.station} camera`);
+  }
   return {schema: 'veilpoint-equipment-review-set-v1', engineVersion, sourceSha, scalability,
     frames: ordered.map(({engineVersion: engine, sourceSha: sha, scalability: quality, ...frame}) => frame)};
 }
@@ -106,13 +114,27 @@ function compareEquipmentReviews(candidateDirectory, baselineDirectory) {
   return {...candidate, baseline: {sourceSha: baseline.sourceSha, pairs}};
 }
 
+function verifyPackagedSource(report, buildInfoPath) {
+  const info = JSON.parse(fs.readFileSync(buildInfoPath, 'utf8'));
+  if (info?.schema !== 'veilpoint-packaged-build-v1' || info.engine !== '5.8'
+      || typeof info.sourceSha !== 'string' || !SOURCE_SHA.test(info.sourceSha)) {
+    throw new Error('Expected a UE 5.8 packaged BUILD_INFO.json with a full source SHA');
+  }
+  const expected = info.sourceSha.toLowerCase();
+  if (report.sourceSha !== expected) {
+    throw new Error(`Captures must use package ${expected}. Found ${report.sourceSha ?? 'no package SHA'}`);
+  }
+}
+
 if (require.main === module) {
   try {
-    const [directory, baseline] = process.argv.slice(2);
-    if (!directory || process.argv.length > 4) {
-      throw new Error('Usage: node scripts/verify-native-equipment-review.cjs <capture-folder> [baseline-folder]');
+    const {positionals, values} = parseArgs({allowPositionals: true, options: {package: {type: 'string'}}});
+    const [directory, baseline] = positionals;
+    if (!directory || positionals.length > 2) {
+      throw new Error('Usage: node scripts/verify-native-equipment-review.cjs <capture-folder> [baseline-folder] [--package <BUILD_INFO.json>]');
     }
     const report = baseline ? compareEquipmentReviews(directory, baseline) : verifyEquipmentReview(directory);
+    if (values.package !== undefined) verifyPackagedSource(report, values.package);
     process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
   } catch (error) {
     console.error(error.message);
