@@ -628,6 +628,8 @@ def author_ch01():
 
 
 aden_author = runpy.run_path(os.path.join(ROOT, "scripts", "ue5-author-aden-ch01.py"))
+runpy.run_path(os.path.join(ROOT, "scripts", "ue5-author-equipment-finishes.py"), run_name="__main__")
+runpy.run_path(os.path.join(ROOT, "scripts", "ue5-author-equipment-meshes.py"), run_name="__main__")
 author_ch01()
 aden_author["author_aden_ch01"](configure_daylight, verify_saved_daylight)
 aden_author["author_br_development"]()

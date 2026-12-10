@@ -22,6 +22,8 @@ public:
     bool GoToCourse(FName Tag);
     bool CanPushPracticeProp() const;
     FString DescribePracticeProp() const;
+    bool IsEquipmentReview() const;
+    const FString& GetEquipmentReviewStatus() const { return EquipmentReviewStatus; }
     double GetPracticeTravelCm() const { return PracticeTravelCm; }
     double GetPracticeMassKg() const { return PracticeMassKg; }
     double GetPracticePeakSpeed() const { return PracticePeakSpeed; }
@@ -29,7 +31,13 @@ public:
 
 private:
     virtual void SetupInputComponent() override;
+    virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
     void ResetCourse();
+    void SelectNextReviewStation();
+    void ResetReviewStation();
+    void SwitchReviewModel();
+    void CaptureReviewFrame();
+    void FinishReviewCapture();
     AVPPhysicsProp* FindPracticeProp() const;
     void OnPracticePush() { PushPracticeProp(); }
     TWeakObjectPtr<AVPPhysicsProp> PracticeProp;
@@ -38,6 +46,17 @@ private:
     double PracticeTravelCm = 0.;
     double PracticeMassKg = 0.;
     double PracticePeakSpeed = 0.;
+    int32 ReviewStation = INDEX_NONE;
+    double ReviewReadyAt = 0.;
+    FString EquipmentReviewStatus;
+    struct FPendingReviewCapture
+    {
+        FString Screenshot;
+        TSharedPtr<class FJsonObject> Receipt;
+        FVector CameraPosition;
+        FRotator CameraRotation;
+    };
+    TOptional<FPendingReviewCapture> PendingReviewCapture;
 };
 
 UCLASS()

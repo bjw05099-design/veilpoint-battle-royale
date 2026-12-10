@@ -4,23 +4,34 @@
 #include "VPCharacter.h"
 #include "VPPhysicsProp.h"
 #include "VPVisualSmoke.h"
+#include "VPWeaponViewPose.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InputComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Components/StaticMeshComponent.h"
+#include "Dom/JsonObject.h"
 #include "Engine/Canvas.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/TargetPoint.h"
 #include "Engine/Texture2D.h"
 #include "EngineUtils.h"
+#include "ImageCore.h"
+#include "ImageUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
+#include "Misc/EngineVersion.h"
+#include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
+#include "Misc/Paths.h"
+#include "Misc/SecureHash.h"
+#include "Scalability.h"
+#include "Serialization/JsonSerializer.h"
+#include "UnrealClient.h"
 
 namespace
 {
@@ -43,6 +54,39 @@ bool PlaceAtCoursePoint(AVPCharacter& Pawn, const FVector& Floor, const FRotator
     Pawn.GetController()->SetControlRotation(Heading);
     return true;
 }
+
+struct FEquipmentReviewStation
+{
+    FName Tag;
+    const TCHAR* Label;
+    float ExposureEV;
+};
+
+const FEquipmentReviewStation ReviewStations[] = {
+    {TEXT("LabEquipmentDaylight"), TEXT("Daylight"), 14.f},
+    {TEXT("LabEquipmentShade"), TEXT("Shade"), 12.f},
+    {TEXT("LabEquipmentInterior"), TEXT("Interior"), 9.f},
+};
+constexpr int32 ReviewWidth = 1280;
+constexpr int32 ReviewHeight = 720;
+
+FString ReadEquipmentReviewBuildSha()
+{
+    FString Contents;
+    TSharedPtr<FJsonObject> Build;
+    FString Schema, Sha;
+    const FString ReceiptPath = FPaths::Combine(FPaths::ProjectDir(), TEXT(".."), TEXT("BUILD_INFO.json"));
+    if (FPaths::FileExists(ReceiptPath) && FFileHelper::LoadFileToString(Contents, *ReceiptPath)
+        && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Contents), Build) && Build.IsValid()
+        && Build->TryGetStringField(TEXT("schema"), Schema) && Schema == TEXT("veilpoint-packaged-build-v1")
+        && Build->TryGetStringField(TEXT("sourceSha"), Sha) && Sha.Len() == 40)
+    {
+        for (const TCHAR Character : Sha)
+            if (!FChar::IsHexDigit(Character)) return {};
+        return Sha.ToLower();
+    }
+    return {};
+}
 }
 
 void AVPTraversalLabController::SetupInputComponent()
@@ -57,6 +101,195 @@ void AVPTraversalLabController::SetupInputComponent()
         Binding.KeyDelegate.GetDelegateForManualSet().BindWeakLambda(this, [this, Tag = CourseStarts[I]] { GoToCourse(Tag); });
         InputComponent->KeyBindings.Add(MoveTemp(Binding));
     }
+    if (IsEquipmentReview())
+    {
+        InputComponent->BindKey(EKeys::I, IE_Pressed, this, &AVPTraversalLabController::SwitchReviewModel);
+        InputComponent->BindKey(EKeys::O, IE_Pressed, this, &AVPTraversalLabController::SelectNextReviewStation);
+        InputComponent->BindKey(EKeys::U, IE_Pressed, this, &AVPTraversalLabController::ResetReviewStation);
+        InputComponent->BindKey(EKeys::F12, IE_Pressed, this, &AVPTraversalLabController::CaptureReviewFrame);
+    }
+}
+
+bool AVPTraversalLabController::IsEquipmentReview() const
+{
+#if UE_BUILD_SHIPPING
+    return false;
+#else
+    static const bool bRequested = FParse::Param(FCommandLine::Get(), TEXT("VPEquipmentReview"));
+    return bRequested && IsLocalController() && GetNetMode() == NM_Standalone;
+#endif
+}
+
+void AVPTraversalLabController::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+    FScreenshotRequest::OnScreenshotRequestProcessed().RemoveAll(this);
+    Super::EndPlay(EndPlayReason);
+}
+
+void AVPTraversalLabController::SelectNextReviewStation()
+{
+    if (IsDesktopMenuOpen()) return;
+    const int32 Previous = ReviewStation;
+    ReviewStation = (ReviewStation + 1) % UE_ARRAY_COUNT(ReviewStations);
+    ResetReviewStation();
+    if (ReviewReadyAt < 0.) ReviewStation = Previous;
+}
+
+void AVPTraversalLabController::ResetReviewStation()
+{
+    auto* Pawn = Cast<AVPCharacter>(GetPawn());
+    if (!Pawn || !Pawn->BodyCamera || IsDesktopMenuOpen()) return;
+    const int32 Index = FMath::Max(ReviewStation, 0);
+    const auto& Station = ReviewStations[Index];
+    if (!GoToCourse(Station.Tag))
+    {
+        EquipmentReviewStatus = TEXT("Review station is unavailable");
+        ReviewReadyAt = -1.;
+        return;
+    }
+    ReviewStation = Index;
+    Pawn->UnCrouch();
+    Pawn->EndSight();
+    if (Pawn->bFieldLightOn) Pawn->ToggleFieldLight();
+    auto& Exposure = Pawn->BodyCamera->PostProcessSettings;
+    Exposure.bOverride_AutoExposureMinBrightness = true;
+    Exposure.bOverride_AutoExposureMaxBrightness = true;
+    Exposure.AutoExposureMinBrightness = Station.ExposureEV;
+    Exposure.AutoExposureMaxBrightness = Station.ExposureEV;
+    Pawn->BodyCamera->PostProcessBlendWeight = 1.f;
+    EquipmentReviewStatus = FString::Printf(TEXT("%s   EV %.0f"), Station.Label, Station.ExposureEV);
+    ReviewReadyAt = GetWorld()->GetTimeSeconds() + 1.;
+}
+
+void AVPTraversalLabController::SwitchReviewModel()
+{
+    auto* Pawn = Cast<AVPCharacter>(GetPawn());
+    if (!Pawn || IsDesktopMenuOpen() || !Pawn->IsAlive()) return;
+    if (Pawn->SetWeaponLoadout(VPWeaponModels::Alternate(Pawn->GetWeaponModel()), 0, 0) && ReviewStation != INDEX_NONE)
+        ResetReviewStation();
+}
+
+void AVPTraversalLabController::CaptureReviewFrame()
+{
+    const auto* Pawn = Cast<AVPCharacter>(GetPawn());
+    if (!Pawn || !Pawn->BodyCamera || IsDesktopMenuOpen() || ReviewStation == INDEX_NONE
+        || PendingReviewCapture.IsSet() || FScreenshotRequest::IsScreenshotRequested()) return;
+    const auto& Station = ReviewStations[ReviewStation];
+    const auto* Marker = FindCourseMarker(GetWorld(), Station.Tag);
+    int32 Width = 0, Height = 0;
+    GetViewportSize(Width, Height);
+    if (Width != ReviewWidth || Height != ReviewHeight)
+    {
+        EquipmentReviewStatus = TEXT("Capture requires a 1280 x 720 game viewport");
+        return;
+    }
+    if (!Marker || ReviewReadyAt < 0. || GetWorld()->GetTimeSeconds() < ReviewReadyAt || Pawn->bIsCrouched || Pawn->bFieldLightOn
+        || !Pawn->GetCharacterMovement()->IsMovingOnGround() || !Pawn->GetVelocity().IsNearlyZero(1.)
+        || FVector::DistSquared2D(Pawn->GetActorLocation(), Marker->GetActorLocation()) > 1.
+        || !GetControlRotation().Equals(Marker->GetActorRotation(), .1)
+        || !FMath::IsNearlyEqual(Pawn->BodyCamera->FieldOfView, VPWeaponView::HipFov, .1f))
+    {
+        EquipmentReviewStatus = TEXT("Press U and wait a second for the fixed view");
+        return;
+    }
+    if (!Pawn->HasWeaponView())
+    {
+        EquipmentReviewStatus = TEXT("Equipment model or authored materials are missing");
+        return;
+    }
+    const FString Filename = FString::Printf(TEXT("Equipment-%s-%s-EV%.0f"), Pawn->WeaponLabel(), Station.Label, Station.ExposureEV);
+    FScreenshotRequest::RequestScreenshot(FPaths::Combine(FPaths::ScreenShotDir(), Filename), false, true, false, FIntRect(), true);
+    const FString Screenshot = FScreenshotRequest::GetFilename();
+    if (Screenshot.IsEmpty())
+    {
+        EquipmentReviewStatus = TEXT("Could not request a screenshot");
+        return;
+    }
+    const auto Receipt = MakeShared<FJsonObject>();
+    Receipt->SetStringField(TEXT("schema"), TEXT("veilpoint-equipment-capture-v1"));
+    Receipt->SetStringField(TEXT("image"), FPaths::GetCleanFilename(Screenshot));
+    Receipt->SetStringField(TEXT("model"), Pawn->WeaponLabel());
+    Receipt->SetStringField(TEXT("station"), Station.Label);
+    Receipt->SetNumberField(TEXT("exposureEV"), Station.ExposureEV);
+    Receipt->SetNumberField(TEXT("horizontalFovDegrees"), Pawn->BodyCamera->FieldOfView);
+    Receipt->SetStringField(TEXT("engineVersion"), FEngineVersion::Current().ToString());
+    const FString SourceSha = ReadEquipmentReviewBuildSha();
+    if (!SourceSha.IsEmpty()) Receipt->SetStringField(TEXT("sourceSha"), SourceSha);
+    FVector CameraPosition;
+    FRotator CameraRotation;
+    GetPlayerViewPoint(CameraPosition, CameraRotation);
+    auto Camera = MakeShared<FJsonObject>();
+    Camera->SetNumberField(TEXT("xCm"), CameraPosition.X);
+    Camera->SetNumberField(TEXT("yCm"), CameraPosition.Y);
+    Camera->SetNumberField(TEXT("zCm"), CameraPosition.Z);
+    Camera->SetNumberField(TEXT("pitch"), CameraRotation.Pitch);
+    Camera->SetNumberField(TEXT("yaw"), CameraRotation.Yaw);
+    Camera->SetNumberField(TEXT("roll"), CameraRotation.Roll);
+    Receipt->SetObjectField(TEXT("camera"), Camera);
+    const auto Quality = Scalability::GetQualityLevels();
+    auto Graphics = MakeShared<FJsonObject>();
+    Graphics->SetNumberField(TEXT("resolutionPercent"), Quality.ResolutionQuality);
+    Graphics->SetNumberField(TEXT("viewDistance"), Quality.ViewDistanceQuality);
+    Graphics->SetNumberField(TEXT("antiAliasing"), Quality.AntiAliasingQuality);
+    Graphics->SetNumberField(TEXT("globalIllumination"), Quality.GlobalIlluminationQuality);
+    Graphics->SetNumberField(TEXT("reflections"), Quality.ReflectionQuality);
+    Graphics->SetNumberField(TEXT("shadows"), Quality.ShadowQuality);
+    Graphics->SetNumberField(TEXT("postProcessing"), Quality.PostProcessQuality);
+    Graphics->SetNumberField(TEXT("textures"), Quality.TextureQuality);
+    Graphics->SetNumberField(TEXT("effects"), Quality.EffectsQuality);
+    Graphics->SetNumberField(TEXT("foliage"), Quality.FoliageQuality);
+    Graphics->SetNumberField(TEXT("shading"), Quality.ShadingQuality);
+    Graphics->SetNumberField(TEXT("landscape"), Quality.LandscapeQuality);
+    Receipt->SetObjectField(TEXT("scalability"), Graphics);
+    PendingReviewCapture = FPendingReviewCapture{Screenshot, Receipt, CameraPosition, CameraRotation};
+    FScreenshotRequest::OnScreenshotRequestProcessed().AddUObject(this, &AVPTraversalLabController::FinishReviewCapture);
+    EquipmentReviewStatus = FString::Printf(TEXT("%s   Capture requested"), Station.Label);
+}
+
+void AVPTraversalLabController::FinishReviewCapture()
+{
+    FScreenshotRequest::OnScreenshotRequestProcessed().RemoveAll(this);
+    if (!PendingReviewCapture.IsSet()) return;
+    auto Capture = MoveTemp(PendingReviewCapture.GetValue());
+    PendingReviewCapture.Reset();
+
+    const auto* Pawn = Cast<AVPCharacter>(GetPawn());
+    FVector Position;
+    FRotator Rotation;
+    GetPlayerViewPoint(Position, Rotation);
+    if (!Pawn || !Pawn->BodyCamera || IsDesktopMenuOpen() || ReviewStation == INDEX_NONE
+        || Capture.Receipt->GetStringField(TEXT("model")) != Pawn->WeaponLabel()
+        || Capture.Receipt->GetStringField(TEXT("station")) != ReviewStations[ReviewStation].Label
+        || !Position.Equals(Capture.CameraPosition, .5) || !Rotation.Equals(Capture.CameraRotation, .15)
+        || !FMath::IsNearlyEqual(Pawn->BodyCamera->FieldOfView, VPWeaponView::HipFov, .1f))
+    {
+        EquipmentReviewStatus = TEXT("Review view changed. Press U and capture again.");
+        return;
+    }
+
+    TArray64<uint8> Encoded;
+    FImage Image;
+    if (!FFileHelper::LoadFileToArray(Encoded, *Capture.Screenshot)
+        || !FImageUtils::DecompressImage(Encoded.GetData(), Encoded.Num(), Image)
+        || Image.SizeX != ReviewWidth || Image.SizeY != ReviewHeight)
+    {
+        EquipmentReviewStatus = TEXT("Capture failed to save a 1280 x 720 screenshot");
+        return;
+    }
+    Capture.Receipt->SetNumberField(TEXT("width"), Image.SizeX);
+    Capture.Receipt->SetNumberField(TEXT("height"), Image.SizeY);
+    Capture.Receipt->SetStringField(TEXT("imageSha1"), FSHA1::HashBuffer(Encoded.GetData(), Encoded.Num()).ToString().ToLower());
+    FString Json;
+    const auto Writer = TJsonWriterFactory<>::Create(&Json);
+    if (!FJsonSerializer::Serialize(Capture.Receipt, Writer)
+        || !FFileHelper::SaveStringToFile(Json, *FPaths::ChangeExtension(Capture.Screenshot, TEXT("json")),
+            FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
+    {
+        EquipmentReviewStatus = TEXT("Screenshot saved. Review data could not be written.");
+        return;
+    }
+    EquipmentReviewStatus = TEXT("Screenshot and review data saved");
+    UE_LOG(LogTemp, Display, TEXT("[VEILPOINT] Equipment review captured: %s"), *Capture.Screenshot);
 }
 
 bool AVPTraversalLabController::GoToCourse(FName Tag)
@@ -132,6 +365,18 @@ void AVPTraversalLabHUD::DrawHUD()
     const auto* Desktop = Cast<AVPTraversalLabController>(PlayerOwner);
     const auto* Pawn = Desktop ? Cast<AVPCharacter>(Desktop->GetPawn()) : nullptr;
     if (!Canvas || !Pawn) return;
+    if (Desktop->IsEquipmentReview() && !Desktop->IsDesktopMenuOpen())
+    {
+        const float Scale = FMath::Clamp(Canvas->ClipX / 1280.f, .72f, 1.35f);
+        const FLinearColor Ink(.85f, .93f, .93f);
+        const FLinearColor Accent(.93f, .72f, .28f);
+        DrawRect(FLinearColor(.018f, .029f, .042f, .92f), 20.f * Scale, 20.f * Scale, 490.f * Scale, 100.f * Scale);
+        DrawText(Pawn->WeaponLabel(), Accent, 35.f * Scale, 32.f * Scale, nullptr, 1.2f * Scale);
+        DrawText(TEXT("I Switch model   O Change light   U Reset view   F12 Capture"), Ink,
+            35.f * Scale, 62.f * Scale, nullptr, Scale);
+        DrawText(Desktop->GetEquipmentReviewStatus(), Ink, 35.f * Scale, 89.f * Scale, nullptr, Scale);
+        return;
+    }
     if (Desktop->IsDesktopMenuOpen())
     {
         Super::DrawHUD();

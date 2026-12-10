@@ -1,0 +1,40 @@
+{
+  "schema": "veilpoint-equipment-unreal-source-v3",
+  "boundsCm": [
+    [
+      -32.0,
+      -2.6,
+      -5.2
+    ],
+    [
+      22.3,
+      2.6,
+      6.4
+    ]
+  ],
+  "triangles": 396,
+  "textureSize": [
+    512,
+    128
+  ],
+  "normalConvention": "tangent-positive-y",
+  "files": {
+    "SM_VPAKMLaminate.fbx": {
+      "bytes": 30780,
+      "sha256": "86b407712719b8a716b3acf33e6480c8429732c2dc4e059a95836e22b82ab8bc"
+    },
+    "T_VPAKMLaminateBaseColor.png": {
+      "bytes": 40764,
+      "sha256": "d0842eef30d89b3bdff76479554089ee630514b425d9988dbf3550087e0722d1"
+    },
+    "T_VPAKMLaminateRoughness.png": {
+      "bytes": 39218,
+      "sha256": "85c03eecd3df9dbe4d5dfffe251ef446efcae478454749c22eaa3e4052a23f87"
+    },
+    "T_VPAKMLaminateNormal.png": {
+      "bytes": 56178,
+      "sha256": "ccdd0f66bb4964892d2f13d381ab87a80f5f5684596f59ed8b38a0a1e12f121e"
+    }
+  },
+  "blender": "5.2.4 LTS"
+}
