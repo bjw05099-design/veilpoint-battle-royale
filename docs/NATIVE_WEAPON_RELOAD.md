@@ -92,6 +92,26 @@ The room and canopy are development fixtures. Movement and view transitions
 can be inspected with normal PC inputs. The screenshot excludes Slate UI and
 uses the game viewport. Record motion separately from the same viewport.
 
+### Compare rendered pixels side by side
+
+The game development tools can turn two verified capture folders into one
+offline HTML report. It embeds the baseline, candidate and difference image for
+each station and model and writes the original PNG hashes and pixel counts to
+standard output. Install the repository's locked development tools before use.
+
+```powershell
+npm ci --prefix tools/game-dev --ignore-scripts
+node tools/game-dev/equipment-visual-report.mjs path/to/candidate path/to/baseline `
+  --package path/to/candidate/Windows/BUILD_INFO.json `
+  --baseline-package path/to/baseline/Windows/BUILD_INFO.json `
+  --output dist/equipment-review.html
+```
+
+For editor captures, omit the corresponding package argument. The report uses
+8-bit sRGB samples. Its brightened difference view and the count of pixels
+changed by at least 8/255 help locate visual changes. Inspect the paired views
+for exposure, temporal noise and discontinuities before judging a change.
+
 ### 2026-12-05 prototype observations
 
 The packaged UE 5.8 build at `c427c3dcc660` showed an oversized upright part on

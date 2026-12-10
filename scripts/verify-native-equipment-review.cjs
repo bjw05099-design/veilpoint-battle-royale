@@ -109,6 +109,7 @@ function compareEquipmentReviews(candidateDirectory, baselineDirectory) {
     const reference = baseline.frames[index];
     if (!sameView(frame, reference)) throw new Error(`${frame.model}/${frame.station} does not match the baseline camera`);
     return {model: frame.model, station: frame.station, baselineImage: reference.image, candidateImage: frame.image,
+      baselineSha256: reference.sha256, candidateSha256: frame.sha256,
       samePngBytes: frame.sha256 === reference.sha256};
   });
   return {...candidate, baseline: {sourceSha: baseline.sourceSha, pairs}};
@@ -143,4 +144,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = {verifyEquipmentReview, compareEquipmentReviews};
+module.exports = {verifyEquipmentReview, compareEquipmentReviews, verifyPackagedSource};
