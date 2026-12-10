@@ -285,37 +285,13 @@ def create_station_material(finish_texture):
                 connect(value, result, pin)
         return result
 
-    multiply, divide, add = (unreal.MaterialExpressionMultiply, unreal.MaterialExpressionDivide,
-                             unreal.MaterialExpressionAdd)
-    local = node(unreal.MaterialExpressionLocalPosition)
+    multiply, add = unreal.MaterialExpressionMultiply, unreal.MaterialExpressionAdd
     # These three primitive data values are the authored mesh component's XYZ scale.
     scale = node(unreal.MaterialExpressionVectorParameter, parameter_name="PropAxisScale",
                  default_value=unreal.LinearColor(1., 1., 1., 0.), use_custom_primitive_data=True,
                  primitive_data_index=0)
-    scaled_position = node(multiply)
-    connect(local, scaled_position, "A")
-    connect(scale, scaled_position, "B", "RGB")
-    position = binary(divide, scaled_position, scalar("PropTileCm", 48.))
-
-    normal = node(unreal.MaterialExpressionPreSkinnedNormal)
-    normal_pixels = node(unreal.MaterialExpressionVertexInterpolator)
-    connect(normal, normal_pixels)
-    weights = node(unreal.MaterialExpressionAbs)
-    connect(normal_pixels, weights)
-    weights_total = binary(unreal.MaterialExpressionDotProduct, weights,
-                           node(unreal.MaterialExpressionConstant3Vector, constant=unreal.LinearColor(1., 1., 1., 1.)))
-    weights = binary(divide, weights, weights_total)
-
-    layers = []
-    for plane, axis in (("gb", "r"), ("rb", "g"), ("rg", "b")):
-        sample = node(unreal.MaterialExpressionTextureSampleParameter2D, parameter_name="PropFinish",
-                      texture=finish_texture, sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
-        connect(mask(position, plane), sample)
-        weighted = node(multiply)
-        connect(sample, weighted, "A", "RGB")
-        connect(mask(weights, axis), weighted, "B")
-        layers.append(weighted)
-    finish = binary(add, binary(add, layers[0], layers[1]), layers[2])
+    projection = runpy.run_path(str(Path(__file__).with_name("ue5-metric-surface.py")))
+    finish = projection["project_texture"](graph, node, finish_texture, "PropFinish", scale, scalar("PropTileCm", 48.))
 
     tint = node(unreal.MaterialExpressionVectorParameter, parameter_name="Tint",
                 default_value=unreal.LinearColor(.55, .34, .13, 1.))

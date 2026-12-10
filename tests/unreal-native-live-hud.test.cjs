@@ -3,9 +3,12 @@
 // This does NOT assert real UE5 or Win64 rendering/compilation success.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
+const {spawnSync}=require('node:child_process');
 const {createHash}=require('node:crypto');
 const fs=require('node:fs');
+const os=require('node:os');
 const path=require('node:path');
+const {inflateSync}=require('node:zlib');
 const dir=path.resolve(__dirname,'..','Unreal','Veilpoint','Source','Veilpoint');
 const read=name=>fs.readFileSync(path.join(dir,name),'utf8');
 const header=read('VPHUD.h');
@@ -52,6 +55,49 @@ test('native equipment finish assets are authored and eligible for cook at the r
   const name=`M_VPEquipment${finish}`;
   assert.ok(recipe.includes(`"${name}":`));
   assert.ok(view.includes(`${directory}/${name}.${name}`));
+ }
+ assert.match(view,/SetCustomPrimitiveDataVector3\(0, Mesh->GetComponentScale\(\).GetAbs\(\)\)/);
+ assert.match(view,/HasEquipmentTexture\(\*Active\.Receiver->GetMaterial\(0\), TEXT\("EquipmentSurface"\), EquipmentSurface\)/);
+ assert.ok(view.includes(`${directory}/T_VPEquipmentSurface.T_VPEquipmentSurface`));
+});
+
+test('equipment surface art generates three distinct repeating linear masks', t=>{
+ const root=path.resolve(dir,'../../../..');
+ const temp=fs.mkdtempSync(path.join(os.tmpdir(),'vp-equipment-surface-'));
+ t.after(()=>fs.rmSync(temp,{recursive:true,force:true}));
+ const python=process.platform==='win32'?'python':'python3';
+ const recipe=path.join(root,'scripts','build-equipment-surface.py');
+ const code='import runpy,sys; from pathlib import Path; runpy.run_path(sys.argv[1])["create"](Path(sys.argv[2]))';
+ const build=output=>{
+  const run=spawnSync(python,['-c',code,recipe,output],{encoding:'utf8',timeout:12000});
+  assert.equal(run.status,0,run.error?.message||run.stderr);
+  return fs.readFileSync(path.join(output,'T_VPEquipmentSurface.png'));
+ };
+ const png=build(temp);
+ assert.deepEqual(build(path.join(temp,'repeat')),png);
+ assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20),png[24],png[25]],[256,256,8,2]);
+ const data=inflateSync(png.subarray(41,41+png.readUInt32BE(33)));
+ const stride=1+256*3;
+ assert.equal(data.length,256*stride);
+ const sample=(x,y,channel)=>data[y*stride+1+x*3+channel];
+ for(let channel=0;channel<3;channel++){
+  const shades=new Set();
+  let wrapX=0,wrapY=0,neighborX=0,neighborY=0;
+  for(let i=0;i<256;i++){
+   assert.equal(data[i*stride],0);
+   wrapX+=Math.abs(sample(255,i,channel)-sample(0,i,channel));
+   wrapY+=Math.abs(sample(i,255,channel)-sample(i,0,channel));
+   neighborX+=Math.abs(sample(0,i,channel)-sample(1,i,channel));
+   neighborY+=Math.abs(sample(i,0,channel)-sample(i,1,channel));
+   for(let j=0;j<256;j++) shades.add(sample(j,i,channel));
+  }
+  assert.ok(shades.size>90 && shades.has(128));
+  assert.ok(wrapX<=neighborX*2+256 && wrapY<=neighborY*2+256);
+ }
+ for(const [a,b] of [[0,1],[0,2],[1,2]]){
+  let distinctPixels=0;
+  for(let y=0;y<256;y++) for(let x=0;x<256;x++) distinctPixels+=sample(x,y,a)!==sample(x,y,b);
+  assert.ok(distinctPixels>60000);
  }
 });
 

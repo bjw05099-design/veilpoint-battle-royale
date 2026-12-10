@@ -25,6 +25,7 @@ const FVector MagazineRest(-3., 0., -5.);
 constexpr TCHAR MetalFinish[] = TEXT("/Game/Materials/Equipment/M_VPEquipmentMetal.M_VPEquipmentMetal");
 constexpr TCHAR PolymerFinish[] = TEXT("/Game/Materials/Equipment/M_VPEquipmentPolymer.M_VPEquipmentPolymer");
 constexpr TCHAR LaminateFinish[] = TEXT("/Game/Materials/Equipment/M_VPEquipmentLaminate.M_VPEquipmentLaminate");
+constexpr TCHAR EquipmentSurface[] = TEXT("/Game/Materials/Equipment/T_VPEquipmentSurface.T_VPEquipmentSurface");
 constexpr TCHAR LaminateMesh[] = TEXT("/Game/Equipment/FirstPerson/SM_VPAKMLaminate.SM_VPAKMLaminate");
 constexpr TCHAR TexturedLaminateFinish[] = TEXT("/Game/Equipment/FirstPerson/M_VPAKMLaminate.M_VPAKMLaminate");
 constexpr TCHAR LaminateBaseColor[] = TEXT("/Game/Equipment/FirstPerson/T_VPAKMLaminateBaseColor.T_VPAKMLaminateBaseColor");
@@ -87,6 +88,8 @@ void AVPCharacter::CreateWeaponPresentation(FVPFirstPersonWeapon& View, EVPWeapo
         Mesh->SetCastShadow(false);
         if (Finish) Mesh->SetMaterial(0, Finish);
         Mesh->RegisterComponent();
+        if (Finish && (Finish == Metal || Finish == Polymer))
+            Mesh->SetCustomPrimitiveDataVector3(0, Mesh->GetComponentScale().GetAbs());
         return Mesh;
     };
     const auto Part = [&](const FVector& Position, const FVector& Size, UMaterialInterface* Finish,
@@ -160,8 +163,11 @@ bool AVPCharacter::HasWeaponView() const
         && Active.Receiver->GetCollisionEnabled() == ECollisionEnabled::NoCollision
         && Active.Stock->GetCollisionEnabled() == ECollisionEnabled::NoCollision;
     if (!bValid) return false;
+    if (!HasEquipmentTexture(*Active.Receiver->GetMaterial(0), TEXT("EquipmentSurface"), EquipmentSurface)) return false;
     const auto* Finish = Active.Stock->GetMaterial(0);
-    if (WeaponModel != EVPWeaponModel::AKM) return GetPathNameSafe(Finish) == PolymerFinish;
+    if (WeaponModel != EVPWeaponModel::AKM)
+        return Finish && Finish->GetPathName() == PolymerFinish
+            && HasEquipmentTexture(*Finish, TEXT("EquipmentSurface"), EquipmentSurface);
 
     return GetPathNameSafe(Active.Stock->GetStaticMesh()) == LaminateMesh
         && Active.Stock->GetRelativeTransform().Equals(FTransform::Identity)

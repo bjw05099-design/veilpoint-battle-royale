@@ -138,6 +138,24 @@ Its `dist/game-assets/akm-laminate` artifact includes the fixed preview, round-t
 receipt and Khronos report. The Unreal gameplay and Windows packaging checks
 run through the private native build controller after review and merge.
 
+### Metal and polymer surface detail
+
+The opaque first-person metal and polymer materials share a project-authored
+256 × 256 linear texture with independent metal grain, molded polymer grain and
+broad roughness masks. `build-equipment-surface.py` generates the repeating tile
+as part of Unreal authoring. The texture uses wrapped addressing and averaged
+mips. The metal repeats every 8 cm and the polymer every 10 cm. The first-person
+components supply their XYZ scale to the local-space projection, so stretched
+blockout pieces retain the same detail scale and the finish follows each piece
+during movement. Aden's station finish uses the same projection and keeps its
+own texture, parameters and scale.
+
+The six Traversal Lab review captures require the authored surface texture on
+both models. Compare the same areas in daylight, shade and interior lighting.
+Inspect the highlight shape, grain stability during movement, and the join
+between the AKM laminate and metal. Record the packaged revision and shader or
+frame measurements with the captures when evaluating render cost.
+
 ## Shared first-person motion
 
 Starting and stopping adds a small amount of inertia to the visible
