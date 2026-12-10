@@ -115,7 +115,8 @@ function compareEquipmentReviews(candidateDirectory, baselineDirectory) {
 }
 
 function verifyPackagedSource(report, buildInfoPath) {
-  const info = JSON.parse(fs.readFileSync(buildInfoPath, 'utf8'));
+  // Windows PowerShell writes a UTF-8 BOM in packaged build receipts.
+  const info = JSON.parse(fs.readFileSync(buildInfoPath, 'utf8').replace(/^\uFEFF/, ''));
   if (info?.schema !== 'veilpoint-packaged-build-v1' || info.engine !== '5.8'
       || typeof info.sourceSha !== 'string' || !SOURCE_SHA.test(info.sourceSha)) {
     throw new Error('Expected a UE 5.8 packaged BUILD_INFO.json with a full source SHA');

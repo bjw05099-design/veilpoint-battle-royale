@@ -154,7 +154,7 @@ test('packaged equipment review verifies the exact source revision of the candid
   const buildInfo = path.join(candidate.dir, 'BUILD_INFO.json');
   const verify = folder => spawnSync(process.execPath, [script, folder, '--package', buildInfo], {encoding:'utf8'});
   const receipt = {schema:'veilpoint-packaged-build-v1', engine:'5.8', sourceSha:'A'.repeat(40)};
-  fs.writeFileSync(buildInfo, JSON.stringify(receipt));
+  fs.writeFileSync(buildInfo, `\uFEFF${JSON.stringify(receipt)}`);
   const matched = verify(candidate.dir);
   assert.equal(matched.status, 0, matched.stderr);
   assert.equal(JSON.parse(matched.stdout).sourceSha, 'a'.repeat(40));
