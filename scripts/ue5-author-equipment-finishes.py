@@ -1,6 +1,7 @@
 """Author opaque first-person finishes and the shared metric surface texture."""
 
 import runpy
+import struct
 from pathlib import Path
 
 import unreal
@@ -21,6 +22,13 @@ SURFACES = {
 def import_surface(assets, tools):
     recipe = runpy.run_path(str(Path(__file__).with_name("build-equipment-surface.py")))
     source = recipe["create"](Path(unreal.Paths.project_saved_dir()).resolve() / "Veilpoint" / "EquipmentTextures")
+    size = recipe["SIZE"]
+    # Reimported textures can still be building their runtime mips during authoring.
+    with source.open("rb") as stream:
+        header = stream.read(24)
+    if (len(header) != 24 or header[12:16] != b"IHDR"
+            or struct.unpack(">II", header[16:24]) != (size, size)):
+        raise RuntimeError(f"Equipment surface source must be {size} x {size}: {source}")
     name = source.stem
     path = f"{DIRECTORY}/{name}.{name}"
     if assets.does_asset_exist(path) and not isinstance(assets.load_asset(path), unreal.Texture2D):
@@ -32,16 +40,14 @@ def import_surface(assets, tools):
     task.set_editor_property("factory", unreal.TextureFactory())
     task.set_editor_property("automated", True)
     task.set_editor_property("replace_existing", True)
-    task.set_editor_property("replace_existing_settings", True)
+    task.set_editor_property("replace_existing_settings", False)
     task.set_editor_property("save", False)
     tools.import_asset_tasks([task])
     if list(task.imported_object_paths) != [path]:
         raise RuntimeError(f"Equipment surface import did not return {path}")
     texture = assets.load_asset(path)
-    size = recipe["SIZE"]
-    if (not isinstance(texture, unreal.Texture2D) or texture.blueprint_get_size_x() != size
-            or texture.blueprint_get_size_y() != size):
-        raise RuntimeError(f"Equipment surface must be a {size} x {size} texture: {path}")
+    if not isinstance(texture, unreal.Texture2D):
+        raise RuntimeError(f"Equipment surface import did not produce a Texture2D: {path}")
     texture.set_editor_property("srgb", False)
     texture.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_MASKS)
     texture.set_editor_property("address_x", unreal.TextureAddress.TA_WRAP)
