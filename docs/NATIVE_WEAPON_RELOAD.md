@@ -181,6 +181,19 @@ Inspect the highlight shape, grain stability during movement, and the join
 between the AKM laminate and metal. Record the packaged revision and shader or
 frame measurements with the captures when evaluating render cost.
 
+### Unreal material swatch review
+
+Run `tools/game-dev/ue5-review-equipment-surfaces.py` using Unreal's
+`-ExecutePythonScript` in an isolated Editor project containing the authored
+`/Game/Materials/Equipment` assets. The script opens a temporary review level
+and renders the same flat and curved swatches with the original constant
+parameters and the textured finishes, under three fixed light combinations.
+
+Each run writes six 1280 × 720 PNGs and `review.json` to a new folder under
+`Saved/Automation/EquipmentSurfaceReview`. The receipt records the camera,
+lighting, image hashes and compiled material shader statistics. Use the
+Traversal Lab steps above for the packaged first-person gameplay views.
+
 ## Shared first-person motion
 
 Starting and stopping adds a small amount of inertia to the visible
