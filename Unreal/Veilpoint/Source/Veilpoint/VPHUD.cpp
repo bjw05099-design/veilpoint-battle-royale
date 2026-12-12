@@ -104,6 +104,32 @@ void AVPHUD::DrawDesktopMenu(AVPPlayerController* Desktop)
         FLinearColor(.72f, .83f, .84f), Left + 24.f * Scale, Top + (136.f+AVPPlayerController::MenuRowCount*43.f) * Scale, nullptr, .64f * Scale);
 }
 
+void AVPHUD::DrawLocalFieldMark(const AVPPlayerController& Desktop, const AVPCharacter& Pawn)
+{
+    FVector Mark;
+    float MarkRemaining = 0.f;
+    if (!Desktop.GetLocalFieldMark(Mark, MarkRemaining)) return;
+
+    FVector2D Screen;
+    const FVector Eye = Pawn.GetPawnViewLocation();
+    const FCollisionQueryParams Query(SCENE_QUERY_STAT(VPFieldMarkVisible), true, &Pawn);
+    // Surface marks expire and are occluded by intervening geometry.
+    if (FVector::DotProduct(Desktop.GetControlRotation().Vector(), Mark - Eye) <= 0.f ||
+        !Desktop.ProjectWorldLocationToScreen(Mark, Screen, false) ||
+        Screen.X < 8.f || Screen.Y < 8.f || Screen.X >= Canvas->ClipX - 8.f || Screen.Y >= Canvas->ClipY - 8.f ||
+        GetWorld()->LineTraceTestByChannel(Eye, Mark, ECC_Visibility, Query)) return;
+
+    const FLinearColor Color(.83f, .73f, .39f, FMath::Clamp(MarkRemaining, 0.f, 1.f));
+    const FLinearColor Shadow(.005f, .01f, .012f, Color.A);
+    DrawLine(Screen.X - 6.f, Screen.Y, Screen.X + 6.f, Screen.Y, Shadow, 4.f);
+    DrawLine(Screen.X, Screen.Y - 6.f, Screen.X, Screen.Y + 6.f, Shadow, 4.f);
+    DrawLine(Screen.X - 6.f, Screen.Y, Screen.X + 6.f, Screen.Y, Color, 2.f);
+    DrawLine(Screen.X, Screen.Y - 6.f, Screen.X, Screen.Y + 6.f, Color, 2.f);
+    DrawRect(FLinearColor(.01f, .02f, .025f, .96f * Color.A), Screen.X + 8.f, Screen.Y - 11.f, 104.f, 22.f);
+    DrawText(FString::Printf(TEXT("MARK %.0fm"), FVector::Distance(Eye, Mark) / 100.f), Color,
+        Screen.X + 10.f, Screen.Y - 8.f, nullptr, .75f);
+}
+
 void AVPHUD::DrawHUD()
 {
     Super::DrawHUD();
@@ -136,31 +162,7 @@ void AVPHUD::DrawHUD()
         return;
     }
 
-    FVector Mark;
-    float MarkRemaining = 0.f;
-    if (Desktop && Desktop->GetLocalFieldMark(Mark, MarkRemaining))
-    {
-        FVector2D Screen;
-        const FVector Eye = Pawn->GetPawnViewLocation();
-        FCollisionQueryParams Query(SCENE_QUERY_STAT(VPFieldMarkVisible), true, Pawn);
-        // Surface mark is local to this player, expires, and never tracks actors
-        // or appears through an intervening building.
-        if (FVector::DotProduct(PlayerOwner->GetControlRotation().Vector(), Mark-Eye) > 0.f &&
-            PlayerOwner->ProjectWorldLocationToScreen(Mark, Screen, false) &&
-            Screen.X >= 8.f && Screen.Y >= 8.f && Screen.X < Canvas->ClipX-8.f && Screen.Y < Canvas->ClipY-8.f &&
-            !GetWorld()->LineTraceTestByChannel(Eye, Mark, ECC_Visibility, Query))
-        {
-            const FLinearColor Color(.83f, .73f, .39f, FMath::Clamp(MarkRemaining, 0.f, 1.f));
-            const FLinearColor Shadow(.005f, .01f, .012f, Color.A);
-            DrawLine(Screen.X-6.f, Screen.Y, Screen.X+6.f, Screen.Y, Shadow, 4.f);
-            DrawLine(Screen.X, Screen.Y-6.f, Screen.X, Screen.Y+6.f, Shadow, 4.f);
-            DrawLine(Screen.X-6.f, Screen.Y, Screen.X+6.f, Screen.Y, Color, 2.f);
-            DrawLine(Screen.X, Screen.Y-6.f, Screen.X, Screen.Y+6.f, Color, 2.f);
-            DrawRect(FLinearColor(.01f, .02f, .025f, .96f*Color.A), Screen.X+8.f, Screen.Y-11.f, 104.f, 22.f);
-            DrawText(FString::Printf(TEXT("MARK %.0fm"), FVector::Distance(Eye, Mark)/100.f), Color,
-                Screen.X+10.f, Screen.Y-8.f, nullptr, .75f);
-        }
-    }
+    if (Desktop) DrawLocalFieldMark(*Desktop, *Pawn);
 
     if (Aden)
     {
